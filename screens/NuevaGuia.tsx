@@ -1,0 +1,556 @@
+import { useEffect, useState } from "react";
+import { AlertCircle, ArrowLeft, BadgeCheck, Loader2, Search, UserRoundPlus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  buscarCliente,
+  crearGuia,
+  equiposDelCliente,
+  listarServicios,
+  listarTecnicos,
+  tipoEquipo,
+  type ClienteEncontrado,
+  type EquipoCliente,
+  type Servicio,
+  type Tecnico,
+} from "@/lib/db";
+import { cn } from "@/lib/utils";
+
+type Form = {
+  tipo_documento: string;
+  numero_documento: string;
+  nombre: string;
+  telefono: string;
+  equipoId: string;
+  tipo: string;
+  marca: string;
+  modelo: string;
+  numero_serie: string;
+  servicio_id: string;
+  tecnico_id: string;
+  fecha_compromiso: string;
+  procesador: string;
+  memoria: string;
+  almacenamiento: string;
+  placa_madre: string;
+  pantalla: string;
+  lector_optico: string;
+  bateria: string;
+  adaptador: string;
+  defectos_reportados: string;
+  observaciones: string;
+  precio_servicio: string;
+  garantia_dias: string;
+};
+
+const INICIAL: Form = {
+  tipo_documento: "DNI",
+  numero_documento: "",
+  nombre: "",
+  telefono: "",
+  equipoId: "nuevo",
+  tipo: "laptop",
+  marca: "",
+  modelo: "",
+  numero_serie: "",
+  servicio_id: "",
+  tecnico_id: "",
+  fecha_compromiso: "",
+  procesador: "",
+  memoria: "",
+  almacenamiento: "",
+  placa_madre: "",
+  pantalla: "",
+  lector_optico: "",
+  bateria: "",
+  adaptador: "",
+  defectos_reportados: "",
+  observaciones: "",
+  precio_servicio: "0",
+  garantia_dias: "30",
+};
+
+const CARACTERISTICAS: { campo: keyof Form; etiqueta: string; ejemplo: string }[] = [
+  { campo: "procesador", etiqueta: "Procesador", ejemplo: "Core i5-1135G7" },
+  { campo: "memoria", etiqueta: "Memoria RAM", ejemplo: "8 GB DDR4" },
+  { campo: "almacenamiento", etiqueta: "SSD / HDD", ejemplo: "SSD 480 GB" },
+  { campo: "placa_madre", etiqueta: "Placa madre", ejemplo: "HP DA0P5JMB6E0" },
+  { campo: "pantalla", etiqueta: "Pantalla", ejemplo: '14" LED' },
+  { campo: "lector_optico", etiqueta: "Lector óptico", ejemplo: "No tiene" },
+  { campo: "bateria", etiqueta: "Batería", ejemplo: "Original, 3 celdas" },
+  { campo: "adaptador", etiqueta: "Adaptador", ejemplo: "19V 3.42A" },
+];
+
+export default function NuevaGuia({
+  onCancelar,
+  onCreada,
+}: {
+  onCancelar: () => void;
+  onCreada: (ordenId: string, numero: string) => void;
+}) {
+  const [form, setForm] = useState<Form>(INICIAL);
+  const [servicios, setServicios] = useState<Servicio[]>([]);
+  const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
+  const [clienteEncontrado, setClienteEncontrado] = useState<ClienteEncontrado | null>(null);
+  const [equipos, setEquipos] = useState<EquipoCliente[]>([]);
+  const [buscando, setBuscando] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const set = (campo: keyof Form, valor: string) =>
+    setForm((f) => ({ ...f, [campo]: valor }));
+
+  useEffect(() => {
+    Promise.all([listarServicios(), listarTecnicos()])
+      .then(([s, t]) => {
+        setServicios(s);
+        setTecnicos(t);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  async function buscar() {
+    if (!form.numero_documento.trim()) return;
+    setBuscando(true);
+    setError(null);
+    try {
+      const encontrado = await buscarCliente(form.numero_documento);
+      setClienteEncontrado(encontrado);
+      if (encontrado) {
+        setForm((f) => ({
+          ...f,
+          nombre: encontrado.nombre,
+          telefono: encontrado.telefono ?? "",
+          tipo_documento: encontrado.tipo_documento,
+        }));
+        setEquipos(await equiposDelCliente(encontrado.id));
+      } else {
+        setEquipos([]);
+        setForm((f) => ({ ...f, equipoId: "nuevo" }));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo buscar el cliente.");
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  async function registrar(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    if (!form.nombre.trim() || !form.numero_documento.trim()) {
+      setError("Faltan los datos del cliente: documento y nombre.");
+      return;
+    }
+    if (!form.servicio_id) {
+      setError("Elige el servicio que se va a realizar.");
+      return;
+    }
+    if (!form.tecnico_id) {
+      setError("Asigna el técnico encargado.");
+      return;
+    }
+
+    setGuardando(true);
+    try {
+      const resultado = await crearGuia({
+        clienteId: clienteEncontrado?.id ?? null,
+        cliente: {
+          tipo_documento: form.tipo_documento,
+          numero_documento: form.numero_documento,
+          nombre: form.nombre,
+          telefono: form.telefono,
+        },
+        equipoId: form.equipoId === "nuevo" ? null : form.equipoId,
+        equipo: {
+          tipo: form.tipo,
+          marca: form.marca,
+          modelo: form.modelo,
+          numero_serie: form.numero_serie,
+        },
+        orden: {
+          servicio_id: form.servicio_id,
+          tecnico_id: form.tecnico_id,
+          fecha_compromiso: form.fecha_compromiso
+            ? new Date(`${form.fecha_compromiso}T18:00:00`).toISOString()
+            : "",
+          procesador: form.procesador,
+          memoria: form.memoria,
+          almacenamiento: form.almacenamiento,
+          placa_madre: form.placa_madre,
+          pantalla: form.pantalla,
+          lector_optico: form.lector_optico,
+          bateria: form.bateria,
+          adaptador: form.adaptador,
+          defectos_reportados: form.defectos_reportados,
+          observaciones: form.observaciones,
+          precio_servicio: Number(form.precio_servicio) || 0,
+          garantia_dias: Number(form.garantia_dias) || 0,
+        },
+      });
+      onCreada(resultado.orden_id, resultado.numero);
+    } catch (falla) {
+      setError(falla instanceof Error ? falla.message : "No se pudo registrar la guía.");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const equipoElegido = equipos.find((e) => e.id === form.equipoId);
+
+  return (
+    <form onSubmit={registrar} className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancelar} className="-ml-2">
+          <ArrowLeft className="size-4" /> Volver a la lista
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          El número de guía se genera solo al guardar (OS-año-correlativo).
+        </span>
+      </div>
+
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Nueva guía de servicio</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Registra el equipo que entra al taller. Todo queda en una sola guía.
+        </p>
+      </div>
+
+      {error && (
+        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <span className="leading-snug">{error}</span>
+        </div>
+      )}
+
+      {/* 1. Cliente */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">1. Datos del cliente</CardTitle>
+          <CardDescription>
+            Escribe el documento y toca Buscar: si ya vino antes, se reutiliza su ficha.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>Tipo de documento</Label>
+            <Select
+              value={form.tipo_documento}
+              onValueChange={(v) => set("tipo_documento", v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="DNI">DNI</SelectItem>
+                <SelectItem value="RUC">RUC</SelectItem>
+                <SelectItem value="CE">Carné de extranjería</SelectItem>
+                <SelectItem value="PASAPORTE">Pasaporte</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="doc">Número de documento</Label>
+            <div className="flex gap-2">
+              <Input
+                id="doc"
+                inputMode="numeric"
+                placeholder="70451236"
+                value={form.numero_documento}
+                onChange={(e) => {
+                  set("numero_documento", e.target.value);
+                  setClienteEncontrado(null);
+                }}
+                required
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={buscar}
+                disabled={buscando || !form.numero_documento.trim()}
+              >
+                {buscando ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+                Buscar
+              </Button>
+            </div>
+          </div>
+
+          {clienteEncontrado && (
+            <div className="sm:col-span-2 flex items-center gap-2 rounded-md border border-teal-600/30 bg-teal-600/5 px-3 py-2 text-sm">
+              <BadgeCheck className="size-4 text-teal-600" />
+              <span className="text-teal-800 dark:text-teal-300">
+                Cliente ya registrado: <strong>{clienteEncontrado.nombre}</strong>
+                {equipos.length > 0 && ` · ${equipos.length} equipo(s) en su historial`}
+              </span>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <Label htmlFor="nombre">Nombre completo</Label>
+            <Input
+              id="nombre"
+              placeholder="María Quispe Huamán"
+              value={form.nombre}
+              onChange={(e) => set("nombre", e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="telefono">Teléfono</Label>
+            <Input
+              id="telefono"
+              inputMode="tel"
+              placeholder="987 654 321"
+              value={form.telefono}
+              onChange={(e) => set("telefono", e.target.value)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 2. Equipo */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">2. Equipo que ingresa</CardTitle>
+          <CardDescription>
+            Cada equipo recibe un código interno (EQ-0001) que sirve para su historial.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {equipos.length > 0 && (
+            <div className="space-y-1.5">
+              <Label>¿Es un equipo que ya atendimos?</Label>
+              <Select value={form.equipoId} onValueChange={(v) => set("equipoId", v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="nuevo">Equipo nuevo</SelectItem>
+                  {equipos.map((eq) => (
+                    <SelectItem key={eq.id} value={eq.id}>
+                      {eq.codigo} · {tipoEquipo[eq.tipo] ?? eq.tipo}
+                      {eq.marca ? ` ${eq.marca}` : ""}
+                      {eq.modelo ? ` ${eq.modelo}` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {equipoElegido ? (
+            <div className="rounded-md border bg-muted/40 px-3 py-2.5 text-sm">
+              <p className="font-medium">
+                {equipoElegido.codigo} · {tipoEquipo[equipoElegido.tipo] ?? equipoElegido.tipo}
+              </p>
+              <p className="text-muted-foreground">
+                {[equipoElegido.marca, equipoElegido.modelo].filter(Boolean).join(" ") || "Sin marca"}
+                {equipoElegido.numero_serie ? ` · Serie ${equipoElegido.numero_serie}` : ""}
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Tipo de equipo</Label>
+                <Select value={form.tipo} onValueChange={(v) => set("tipo", v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="laptop">Laptop</SelectItem>
+                    <SelectItem value="pc">PC de escritorio</SelectItem>
+                    <SelectItem value="impresora">Impresora</SelectItem>
+                    <SelectItem value="otro">Otro</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="serie">Número de serie</Label>
+                <Input
+                  id="serie"
+                  placeholder="5CD1234ABC"
+                  value={form.numero_serie}
+                  onChange={(e) => set("numero_serie", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="marca">Marca</Label>
+                <Input
+                  id="marca"
+                  placeholder="HP"
+                  value={form.marca}
+                  onChange={(e) => set("marca", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="modelo">Modelo</Label>
+                <Input
+                  id="modelo"
+                  placeholder="Pavilion 14-dv0"
+                  value={form.modelo}
+                  onChange={(e) => set("modelo", e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 3. Servicio */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">3. Servicio y responsable</CardTitle>
+          <CardDescription>
+            El técnico verá esta guía en su lista; la fecha de compromiso dispara la alerta de
+            atraso.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Servicio solicitado</Label>
+            <Select value={form.servicio_id} onValueChange={(v) => set("servicio_id", v)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Elige el servicio" />
+              </SelectTrigger>
+              <SelectContent>
+                {servicios.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.codigo} · {s.nombre}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Técnico encargado</Label>
+            <Select value={form.tecnico_id} onValueChange={(v) => set("tecnico_id", v)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Elige al técnico" />
+              </SelectTrigger>
+              <SelectContent>
+                {tecnicos.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.nombre_completo}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="compromiso">Fecha de compromiso</Label>
+            <Input
+              id="compromiso"
+              type="date"
+              value={form.fecha_compromiso}
+              onChange={(e) => set("fecha_compromiso", e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="precio">Precio del servicio (S/)</Label>
+            <Input
+              id="precio"
+              type="number"
+              min="0"
+              step="0.01"
+              value={form.precio_servicio}
+              onChange={(e) => set("precio_servicio", e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="garantia">Garantía (días)</Label>
+            <Input
+              id="garantia"
+              type="number"
+              min="0"
+              value={form.garantia_dias}
+              onChange={(e) => set("garantia_dias", e.target.value)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 4. Caracteristicas */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">4. Características del equipo</CardTitle>
+          <CardDescription>
+            Es la foto del día de ingreso. Si el equipo vuelve meses después, se registra de nuevo
+            en su propia guía.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {CARACTERISTICAS.map((c) => (
+            <div key={c.campo} className="space-y-1.5">
+              <Label htmlFor={c.campo}>{c.etiqueta}</Label>
+              <Input
+                id={c.campo}
+                placeholder={c.ejemplo}
+                value={form[c.campo]}
+                onChange={(e) => set(c.campo, e.target.value)}
+              />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* 5. Detalle */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">5. Detalle del ingreso</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="defectos">Defectos reportados por el cliente</Label>
+            <Textarea
+              id="defectos"
+              rows={3}
+              placeholder="No enciende, la luz de carga parpadea…"
+              value={form.defectos_reportados}
+              onChange={(e) => set("defectos_reportados", e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="obs">Observaciones</Label>
+            <Textarea
+              id="obs"
+              rows={2}
+              placeholder="Trae cargador y funda. Pantalla con rayón en la esquina."
+              value={form.observaciones}
+              onChange={(e) => set("observaciones", e.target.value)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-wrap items-center gap-3 pb-4">
+        <Button type="submit" disabled={guardando}>
+          {guardando ? <Loader2 className="size-4 animate-spin" /> : <UserRoundPlus className="size-4" />}
+          {guardando ? "Registrando…" : "Registrar guía"}
+        </Button>
+        <Button type="button" variant="outline" onClick={onCancelar} disabled={guardando}>
+          Cancelar
+        </Button>
+        <span className={cn("text-xs text-muted-foreground", guardando && "opacity-60")}>
+          El estado inicial queda como “Recibido” y aparece en la línea de tiempo.
+        </span>
+      </div>
+    </form>
+  );
+}
