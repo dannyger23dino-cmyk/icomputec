@@ -67,7 +67,11 @@ export default function CobroGuia({
     referencia: "",
   });
 
-  const totalRepuestos = repuestos.reduce((s, r) => s + r.cantidad * Number(r.precio_unitario), 0);
+  const repuestosPorCobrar = repuestos.filter((r) => !r.venta_id);
+  const totalRepuestos = repuestosPorCobrar.reduce(
+    (s, r) => s + r.cantidad * Number(r.precio_unitario),
+    0,
+  );
   const total = Number(orden.precio_servicio) + totalRepuestos;
 
   const cargarVenta = useCallback(async () => {
@@ -137,7 +141,7 @@ export default function CobroGuia({
         cantidad: 1,
         precio_unitario: Number(orden.precio_servicio),
       },
-      ...repuestos.map((r) => ({
+      ...repuestosPorCobrar.map((r) => ({
         descripcion: `${r.productos?.nombre ?? "Repuesto"} (${r.cantidad} ${r.productos?.unidad ?? "un"})`,
         cantidad: 1,
         precio_unitario: r.cantidad * Number(r.precio_unitario),

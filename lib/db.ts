@@ -89,6 +89,9 @@ export type OrdenLista = {
   fecha_ingreso: string;
   fecha_compromiso: string | null;
   fecha_entrega: string | null;
+  motivo_reingreso?: "nuevo" | "mismo_problema" | "garantia";
+  orden_origen_id?: string | null;
+  orden_origen?: { numero: string } | null;
   precio_servicio: number;
   tecnico_id: string | null;
   equipos: {
@@ -172,6 +175,15 @@ export type EquipoCliente = {
   numero_serie: string | null;
 };
 
+export type GuiaEquipo = {
+  id: string;
+  numero: string;
+  fecha_ingreso: string;
+  estado: EstadoOrden;
+  defectos_reportados: string | null;
+  servicios: { nombre: string } | null;
+};
+
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
 /* ------------------------------------------------------------------ */
@@ -200,6 +212,22 @@ export function mensajeError(error: { message: string } | null) {
   if (/compra_sin_items/.test(m)) return "Agrega al menos un producto a la compra.";
   if (/venta_sin_items/.test(m)) return "Agrega al menos un producto o servicio a la venta.";
   if (/orden_ya_cobrada/.test(m)) return "Esta guía ya tiene una venta registrada.";
+  if (/repuesto_ya_cobrado/.test(m)) return "Este repuesto ya fue cobrado por separado.";
+  if (/repuesto_no_existe/.test(m)) return "No se encontró el repuesto de la guía.";
+  if (/repuesto_sin_precio/.test(m)) return "Este repuesto no tiene un precio para cobrar.";
+  if (/fecha_vencimiento_obligatoria/.test(m))
+    return "Si queda saldo, indica la fecha en que el cliente pagará el resto.";
+  if (/fecha_vencimiento_pasada/.test(m))
+    return "La fecha de pago del saldo no puede estar en el pasado.";
+  if (/pago_invalido/.test(m)) return "Agrega al menos un pago válido.";
+  if (/fecha_compromiso_obligatoria/.test(m))
+    return "Indica la fecha prevista de regreso del equipo.";
+  if (/motivo_reingreso_invalido/.test(m)) return "El motivo de reingreso no es válido.";
+  if (/origen_reingreso_obligatorio/.test(m))
+    return "Selecciona la guía anterior para registrar un reingreso.";
+  if (/guia_origen_equipo_distinto/.test(m))
+    return "La guía de origen debe pertenecer al mismo equipo.";
+  if (/garantia_no_vigente/.test(m)) return "La guía seleccionada no tiene una garantía vigente.";
   if (/pago_excede_total/.test(m)) return "Los pagos no pueden superar el total de la venta.";
   if (/pago_excede_saldo/.test(m)) return "El monto es mayor que el saldo pendiente.";
   if (/monto_invalido/.test(m)) return "El monto debe ser mayor a cero.";
@@ -220,7 +248,7 @@ export function mensajeError(error: { message: string } | null) {
 }
 
 const SELECCION_LISTA =
-  "id, numero, estado, fecha_ingreso, fecha_compromiso, fecha_entrega, precio_servicio, tecnico_id," +
+  "id, numero, estado, fecha_ingreso, fecha_compromiso, fecha_entrega, motivo_reingreso, orden_origen_id, precio_servicio, tecnico_id," +
   "equipos(codigo, tipo, marca, modelo, clientes(nombre, telefono, numero_documento))," +
   "servicios(nombre), perfiles!ordenes_servicio_tecnico_id_fkey(nombre_completo)";
 
@@ -239,12 +267,24 @@ export async function listarOrdenes(): Promise<OrdenLista[]> {
   return (data ?? []) as unknown as OrdenLista[];
 }
 
+export async function guiasDelEquipo(equipoId: string): Promise<GuiaEquipo[]> {
+  const { data, error } = await cliente()
+    .from("ordenes_servicio")
+    .select("id, numero, fecha_ingreso, estado, defectos_reportados, servicios(nombre)")
+    .eq("equipo_id", equipoId)
+    .order("fecha_ingreso", { ascending: false });
+
+  if (error) throw new Error(mensajeError(error));
+  return (data ?? []) as unknown as GuiaEquipo[];
+}
+
 export async function obtenerOrden(id: string): Promise<OrdenDetalle> {
   const { data, error } = await cliente()
     .from("ordenes_servicio")
     .select(
       `*, equipos(id, codigo, tipo, marca, modelo, numero_serie, qr_token,
          clientes(id, nombre, telefono, numero_documento, tipo_documento)),
+       orden_origen:ordenes_servicio!ordenes_servicio_orden_origen_id_fkey(numero),
        servicios(nombre), perfiles!ordenes_servicio_tecnico_id_fkey(nombre_completo)`,
     )
     .eq("id", id)
@@ -440,6 +480,8 @@ export type NuevaGuia = {
     observaciones: string;
     precio_servicio: number;
     garantia_dias: number;
+    motivo_reingreso: "nuevo" | "mismo_problema" | "garantia";
+    orden_origen_id: string | null;
   };
 };
 
@@ -544,6 +586,7 @@ export type RepuestoOrden = {
   cantidad: number;
   precio_unitario: number;
   costo_unitario: number;
+  venta_id: string | null;
   productos: { nombre: string; sku: string; unidad: string } | null;
 };
 
@@ -731,7 +774,7 @@ export async function repuestosDeOrden(ordenId: string): Promise<RepuestoOrden[]
   const { data, error } = await cliente()
     .from("orden_repuestos")
     .select(
-      "id, orden_id, producto_id, cantidad, precio_unitario, costo_unitario, productos(nombre, sku, unidad)",
+      "id, orden_id, producto_id, cantidad, precio_unitario, costo_unitario, venta_id, productos(nombre, sku, unidad)",
     )
     .eq("orden_id", ordenId)
     .order("creado_en");
@@ -762,6 +805,21 @@ export async function agregarRepuesto(
 export async function quitarRepuesto(itemId: string) {
   const { error } = await cliente().rpc("quitar_repuesto", { p_item_id: itemId });
   if (error) throw new Error(mensajeError(error));
+}
+
+export async function cobrarRepuestoOrden(datos: {
+  itemId: string;
+  pagos: PagoEntrada[];
+  fechaVencimiento: string | null;
+}) {
+  const { data, error } = await cliente().rpc("cobrar_repuesto_orden", {
+    p_item_id: datos.itemId,
+    p_pagos: datos.pagos,
+    p_fecha_vencimiento: datos.fechaVencimiento || null,
+  });
+
+  if (error) throw new Error(mensajeError(error));
+  return data as { venta_id: string; numero: string; total: number; pagado: number; saldo: number };
 }
 
 /** Días configurados para considerar que un producto no rota. */

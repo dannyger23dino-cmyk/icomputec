@@ -109,7 +109,10 @@ export default function CobrarReparacion({
   }, []);
 
   const totalRepuestos = useMemo(
-    () => repuestos.reduce((s, r) => s + r.cantidad * Number(r.precio_unitario), 0),
+    () =>
+      repuestos
+        .filter((r) => !r.venta_id)
+        .reduce((s, r) => s + r.cantidad * Number(r.precio_unitario), 0),
     [repuestos],
   );
 
@@ -148,11 +151,13 @@ export default function CobrarReparacion({
         cantidad: 1,
         precio_unitario: Number(orden.precio_servicio),
       },
-      ...repuestos.map((r) => ({
+      ...repuestos
+        .filter((r) => !r.venta_id)
+        .map((r) => ({
         descripcion: `${r.productos?.nombre ?? "Repuesto"} (${r.cantidad} ${r.productos?.unidad ?? "un"})`,
         cantidad: 1,
         precio_unitario: r.cantidad * Number(r.precio_unitario),
-      })),
+        })),
     ];
 
     const pagosEntrada: PagoEntrada[] = pagosValidos.map((p) => ({

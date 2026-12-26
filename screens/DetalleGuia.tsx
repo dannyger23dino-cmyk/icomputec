@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import CobroGuia from "@/components/cobro-guia";
+import CobroRepuesto from "@/components/cobro-repuesto";
 import { HojaTicketDiagnostico } from "@/components/hojas-impresion";
 import { EtiquetaImpresion } from "@/components/qr-equipo";
 import {
@@ -270,8 +271,14 @@ export default function DetalleGuia({
   const eq = orden.equipos;
   const cli = eq?.clientes ?? null;
   const puedeDiagnosticar = puedeEditarDiagnostico(perfil?.rol);
+  const repuestosPorCobrar = repuestos.filter((r) => !r.venta_id);
   const totalRepuestos = repuestos.reduce((s, r) => s + r.cantidad * r.precio_unitario, 0);
-  const totalCobrar = Number(orden.precio_servicio) + totalRepuestos;
+  const totalRepuestosPorCobrar = repuestosPorCobrar.reduce(
+    (s, r) => s + r.cantidad * r.precio_unitario,
+    0,
+  );
+  const totalRepuestosCobrados = totalRepuestos - totalRepuestosPorCobrar;
+  const totalCobrar = Number(orden.precio_servicio) + totalRepuestosPorCobrar;
   const pagosDevueltos = pagosGuia?.pagos ?? [];
   const hayPagos = pagosDevueltos.length > 0;
   const totalDevuelto = pagosDevueltos.reduce((s, p) => s + Number(p.monto), 0);
@@ -547,7 +554,8 @@ export default function DetalleGuia({
                 <Wrench className="size-4 text-muted-foreground" /> Repuestos usados
               </CardTitle>
               <CardDescription>
-                Al agregar un repuesto, el stock baja solo y queda registrado en el kardex.
+                El stock se descuenta al agregarlo. Puedes cobrar cada repuesto por separado o
+                incluirlo en el cierre de la guía.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -558,34 +566,39 @@ export default function DetalleGuia({
               ) : (
                 <ul className="divide-y text-sm">
                   {repuestos.map((r) => (
-                    <li key={r.id} className="flex items-center gap-3 py-2">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">
-                          {r.cantidad} × {r.productos?.nombre ?? "Repuesto"}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          <span className="font-mono">{r.productos?.sku ?? "—"}</span> ·{" "}
-                          {soles(r.precio_unitario)} c/u
-                        </p>
-                      </div>
-                      <span className="tabular-nums font-medium">
-                        {soles(r.cantidad * r.precio_unitario)}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Quitar repuesto"
-                        className="size-7 text-muted-foreground hover:text-destructive"
-                        onClick={() => void sacarRepuesto(r)}
-                        disabled={ocupado === r.id}
-                      >
-                        {ocupado === r.id ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="size-3.5" />
+                    <li key={r.id} className="space-y-2 py-2">
+                      <div className="flex items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">
+                            {r.cantidad} × {r.productos?.nombre ?? "Repuesto"}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            <span className="font-mono">{r.productos?.sku ?? "—"}</span> ·{" "}
+                            {soles(r.precio_unitario)} c/u
+                          </p>
+                        </div>
+                        <span className="tabular-nums font-medium">
+                          {soles(r.cantidad * r.precio_unitario)}
+                        </span>
+                        {!r.venta_id && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Quitar repuesto"
+                            className="size-7 text-muted-foreground hover:text-destructive"
+                            onClick={() => void sacarRepuesto(r)}
+                            disabled={ocupado === r.id}
+                          >
+                            {ocupado === r.id ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="size-3.5" />
+                            )}
+                          </Button>
                         )}
-                      </Button>
+                      </div>
+                      <CobroRepuesto item={r} perfil={perfil} onCobrado={cargar} />
                     </li>
                   ))}
                 </ul>
@@ -645,6 +658,18 @@ export default function DetalleGuia({
                   <span className="text-muted-foreground">Repuestos</span>
                   <span className="tabular-nums">{soles(totalRepuestos)}</span>
                 </div>
+                {totalRepuestosCobrados > 0.009 && (
+                  <div className="flex justify-between gap-3 text-teal-700 dark:text-teal-300">
+                    <span>Ya cobrados por separado</span>
+                    <span className="tabular-nums">{soles(totalRepuestosCobrados)}</span>
+                  </div>
+                )}
+                {totalRepuestosCobrados > 0.009 && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-muted-foreground">Repuestos por cobrar</span>
+                    <span className="tabular-nums">{soles(totalRepuestosPorCobrar)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between gap-3 border-t pt-1.5 font-semibold">
                   <span>Total a cobrar</span>
                   <span className="tabular-nums">{soles(totalCobrar)}</span>
@@ -664,7 +689,17 @@ export default function DetalleGuia({
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <Fila etiqueta="Técnico" valor={orden.perfiles?.nombre_completo ?? "Sin asignar"} />
-              <Fila etiqueta="Compromiso" valor={verFecha(orden.fecha_compromiso)} />
+              <Fila etiqueta="Regreso previsto" valor={verFecha(orden.fecha_compromiso)} />
+              {orden.motivo_reingreso && orden.motivo_reingreso !== "nuevo" && (
+                <Fila
+                  etiqueta="Reingreso"
+                  valor={
+                    `${
+                      orden.motivo_reingreso === "garantia" ? "Por garantía" : "Mismo problema"
+                    }${orden.orden_origen?.numero ? ` · ${orden.orden_origen.numero}` : ""}`
+                  }
+                />
+              )}
               <Fila etiqueta="Garantía" valor={`${orden.garantia_dias} días`} />
               <Fila etiqueta="N.º de guía" valor={orden.numero} mono />
             </CardContent>

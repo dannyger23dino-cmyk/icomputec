@@ -285,6 +285,33 @@ function crearGuia(a: Entrada) {
       return nuevo;
     })();
 
+  const motivoReingreso = a.p_orden.motivo_reingreso || "nuevo";
+  const ordenOrigenId = a.p_orden.orden_origen_id || null;
+  if (!a.p_orden.fecha_compromiso) throw new Error("fecha_compromiso_obligatoria");
+  if (
+    (motivoReingreso === "nuevo" && ordenOrigenId) ||
+    (motivoReingreso !== "nuevo" && !ordenOrigenId)
+  ) {
+    throw new Error("origen_reingreso_obligatorio");
+  }
+  if (ordenOrigenId) {
+    const origen = filasDe("ordenes_servicio").find((o) => o.id === ordenOrigenId);
+    if (!origen || origen.equipo_id !== fichaEquipo.id) {
+      throw new Error("guia_origen_equipo_distinto");
+    }
+    if (
+      motivoReingreso === "garantia" &&
+      !filasDe("v_garantias_detalle").some(
+        (g) =>
+          g.orden_id === ordenOrigenId &&
+          g.equipo_id === fichaEquipo.id &&
+          g.estado_calculado === "vigente",
+      )
+    ) {
+      throw new Error("garantia_no_vigente");
+    }
+  }
+
   const servicio = filasDe("servicios").find((s) => s.id === a.p_orden.servicio_id);
   const tecnico = filasDe("perfiles").find((p) => p.id === a.p_orden.tecnico_id);
   const numero = siguienteNumero("ordenes_servicio", "O");
@@ -295,6 +322,11 @@ function crearGuia(a: Entrada) {
     fecha_ingreso: new Date().toISOString(),
     fecha_compromiso: a.p_orden.fecha_compromiso || null,
     fecha_entrega: null,
+    motivo_reingreso: motivoReingreso,
+    orden_origen_id: ordenOrigenId,
+    orden_origen: ordenOrigenId
+      ? { numero: filasDe("ordenes_servicio").find((o) => o.id === ordenOrigenId)?.numero ?? "" }
+      : null,
     precio_servicio: a.p_orden.precio_servicio,
     tecnico_id: a.p_orden.tecnico_id || null,
     garantia_dias: a.p_orden.garantia_dias,
@@ -504,6 +536,7 @@ const operaciones: Record<string, (a: Entrada) => any> = {
     const i = filas.findIndex((r) => r.id === a.p_item_id);
     if (i >= 0) {
       const repuesto = filas[i];
+      if (repuesto.venta_id) throw new Error("repuesto_ya_cobrado");
       filas.splice(i, 1);
       moverStock(repuesto.producto_id, repuesto.cantidad, "devolucion", "Repuesto devuelto a stock", null);
     }
@@ -511,6 +544,46 @@ const operaciones: Record<string, (a: Entrada) => any> = {
   },
 
   registrar_venta: registrarVenta,
+
+  cobrar_repuesto_orden: (a) => {
+    const repuesto = filasDe("orden_repuestos").find((r) => r.id === a.p_item_id);
+    if (!repuesto) throw new Error("repuesto_no_existe");
+    if (repuesto.venta_id) throw new Error("repuesto_ya_cobrado");
+
+    const orden = filasDe("ordenes_servicio").find((o) => o.id === repuesto.orden_id);
+    const producto = filasDe("productos").find((p) => p.id === repuesto.producto_id);
+    if (!orden || !producto) throw new Error("repuesto_no_existe");
+    const total = Number(repuesto.cantidad) * Number(repuesto.precio_unitario);
+    const pagos = (a.p_pagos ?? []) as Entrada[];
+    const pagado = pagos.reduce((suma, pago) => suma + Number(pago.monto), 0);
+    if (total <= 0) throw new Error("repuesto_sin_precio");
+    if (pagos.length === 0 || pagos.some((pago) => Number(pago.monto) <= 0)) {
+      throw new Error("pago_invalido");
+    }
+    if (pagado > total + 0.01) throw new Error("pago_excede_total");
+    if (pagado < total - 0.01 && !a.p_fecha_vencimiento) {
+      throw new Error("fecha_vencimiento_obligatoria");
+    }
+    if (a.p_fecha_vencimiento && a.p_fecha_vencimiento < hoyISO()) {
+      throw new Error("fecha_vencimiento_pasada");
+    }
+
+    const resultado = registrarVenta({
+      p_cliente_id: orden.equipos?.clientes?.id ?? null,
+      p_orden_id: null,
+      p_items: [
+        {
+          descripcion: `Repuesto ${producto.nombre} · guía ${orden.numero}`,
+          cantidad: repuesto.cantidad,
+          precio_unitario: repuesto.precio_unitario,
+        },
+      ],
+      p_pagos: a.p_pagos ?? [],
+      p_fecha_vencimiento: a.p_fecha_vencimiento || null,
+    });
+    repuesto.venta_id = resultado.venta_id;
+    return resultado;
+  },
 
   registrar_pago: (a) => {
     const venta = filasDe("v_ventas_resumen").find((v) => v.id === a.p_venta_id);

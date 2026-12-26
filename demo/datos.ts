@@ -514,6 +514,7 @@ export const tablas: Record<string, Fila[]> = {
       cantidad: 1,
       precio_unitario: 360,
       costo_unitario: 240,
+      venta_id: null,
       productos: { nombre: 'Pantalla 14" FHD 30 pines', sku: "REP-001", unidad: "unidad" },
     },
   ],

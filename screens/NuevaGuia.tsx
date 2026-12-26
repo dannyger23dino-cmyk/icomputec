@@ -17,7 +17,9 @@ import {
 import {
   buscarCliente,
   crearGuia,
+  garantiasDelEquipo,
   equiposDelCliente,
+  guiasDelEquipo,
   hoyISO,
   listarServicios,
   listarTecnicos,
@@ -25,8 +27,10 @@ import {
   registrarVenta,
   soles,
   tipoEquipo,
+  verFecha,
   type ClienteEncontrado,
   type EquipoCliente,
+  type GuiaEquipo,
   type MetodoPago,
   type Servicio,
   type Tecnico,
@@ -39,6 +43,8 @@ type Form = {
   nombre: string;
   telefono: string;
   equipoId: string;
+  motivo_reingreso: "nuevo" | "mismo_problema" | "garantia";
+  orden_origen_id: string;
   tipo: string;
   marca: string;
   modelo: string;
@@ -66,6 +72,8 @@ const INICIAL: Form = {
   nombre: "",
   telefono: "",
   equipoId: "nuevo",
+  motivo_reingreso: "nuevo",
+  orden_origen_id: "",
   tipo: "laptop",
   marca: "",
   modelo: "",
@@ -112,6 +120,8 @@ export default function NuevaGuia({
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const [clienteEncontrado, setClienteEncontrado] = useState<ClienteEncontrado | null>(null);
   const [equipos, setEquipos] = useState<EquipoCliente[]>([]);
+  const [guiasEquipo, setGuiasEquipo] = useState<GuiaEquipo[]>([]);
+  const [garantiasActivas, setGarantiasActivas] = useState<Set<string>>(new Set());
   const [buscando, setBuscando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,6 +150,35 @@ export default function NuevaGuia({
       })
       .catch((e: Error) => setError(e.message));
   }, []);
+
+  useEffect(() => {
+    if (!form.equipoId || form.equipoId === "nuevo") {
+      setGuiasEquipo([]);
+      setGarantiasActivas(new Set());
+      return;
+    }
+
+    let vigente = true;
+    Promise.all([guiasDelEquipo(form.equipoId), garantiasDelEquipo(form.equipoId)])
+      .then(([guias, garantias]) => {
+        if (!vigente) return;
+        setGuiasEquipo(guias);
+        setGarantiasActivas(
+          new Set(
+            garantias
+              .filter((g) => g.estado_calculado === "vigente" && g.orden_id)
+              .map((g) => g.orden_id as string),
+          ),
+        );
+      })
+      .catch((e: Error) => {
+        if (vigente) setError(e.message);
+      });
+
+    return () => {
+      vigente = false;
+    };
+  }, [form.equipoId]);
 
   async function buscar() {
     if (!form.numero_documento.trim()) return;
@@ -186,6 +225,23 @@ export default function NuevaGuia({
     if (!form.tecnico_id) {
       setError("Asigna el técnico encargado.");
       return;
+    }
+    if (!form.fecha_compromiso) {
+      setError("Indica la fecha prevista de regreso del equipo.");
+      return;
+    }
+    if (form.motivo_reingreso !== "nuevo") {
+      if (!form.orden_origen_id) {
+        setError("Selecciona la guía anterior relacionada con este reingreso.");
+        return;
+      }
+      if (
+        form.motivo_reingreso === "garantia" &&
+        !garantiasActivas.has(form.orden_origen_id)
+      ) {
+        setError("La guía seleccionada no tiene una garantía vigente para este equipo.");
+        return;
+      }
     }
     if (puedeAnotarPago && pagoInicial.monto.trim() && !(Number(pagoInicial.monto) >= 0)) {
       setError("El pago inicial no puede ser negativo.");
@@ -241,6 +297,8 @@ export default function NuevaGuia({
           observaciones: form.observaciones,
           precio_servicio: precio,
           garantia_dias: Number(form.garantia_dias) || 0,
+          motivo_reingreso: form.motivo_reingreso,
+          orden_origen_id: form.orden_origen_id || null,
         },
       });
       setGuiaCreada({ id: resultado.orden_id, numero: resultado.numero });
@@ -296,6 +354,9 @@ export default function NuevaGuia({
   }
 
   const equipoElegido = equipos.find((e) => e.id === form.equipoId);
+  const guiasOrigen = guiasEquipo.filter(
+    (guia) => form.motivo_reingreso !== "garantia" || garantiasActivas.has(guia.id),
+  );
 
   return (
     <form onSubmit={registrar} className="space-y-6">
@@ -421,7 +482,17 @@ export default function NuevaGuia({
           {equipos.length > 0 && (
             <div className="space-y-1.5">
               <Label>¿Es un equipo que ya atendimos?</Label>
-              <Select value={form.equipoId} onValueChange={(v) => set("equipoId", v)}>
+              <Select
+                value={form.equipoId}
+                onValueChange={(v) =>
+                  setForm((f) => ({
+                    ...f,
+                    equipoId: v,
+                    motivo_reingreso: "nuevo",
+                    orden_origen_id: "",
+                  }))
+                }
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -494,6 +565,67 @@ export default function NuevaGuia({
               </div>
             </div>
           )}
+
+          {equipoElegido && (
+            <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>¿Cómo regresa el equipo?</Label>
+                <Select
+                  value={form.motivo_reingreso}
+                  onValueChange={(v) =>
+                    setForm((f) => ({
+                      ...f,
+                      motivo_reingreso: v as Form["motivo_reingreso"],
+                      orden_origen_id: "",
+                    }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nuevo">Nueva atención</SelectItem>
+                    <SelectItem value="mismo_problema">Vuelve por el mismo problema</SelectItem>
+                    <SelectItem value="garantia">Vuelve por garantía</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {form.motivo_reingreso !== "nuevo" && (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Guía anterior</Label>
+                  <Select
+                    value={form.orden_origen_id || undefined}
+                    onValueChange={(v) => set("orden_origen_id", v)}
+                    disabled={guiasOrigen.length === 0}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Elige la guía relacionada" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {guiasOrigen.map((guia) => (
+                        <SelectItem key={guia.id} value={guia.id}>
+                          {guia.numero} · {guia.servicios?.nombre ?? "Servicio"} ·{" "}
+                          {verFecha(guia.fecha_ingreso)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {guiasOrigen.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      {form.motivo_reingreso === "garantia"
+                        ? "No hay una garantía vigente para este equipo."
+                        : "Este equipo aún no tiene una guía anterior."}
+                    </p>
+                  )}
+                  {form.motivo_reingreso === "garantia" && guiasOrigen.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Solo aparecen guías con garantía vigente.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -502,8 +634,8 @@ export default function NuevaGuia({
         <CardHeader>
           <CardTitle className="text-base">3. Servicio y responsable</CardTitle>
           <CardDescription>
-            El técnico verá esta guía en su lista; la fecha de compromiso dispara la alerta de
-            atraso.
+            El técnico verá esta guía en su lista. Registra cuándo esperas que el equipo regrese al
+            cliente.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -540,12 +672,14 @@ export default function NuevaGuia({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="compromiso">Fecha de compromiso</Label>
+            <Label htmlFor="compromiso">Fecha prevista de regreso/entrega</Label>
             <Input
               id="compromiso"
               type="date"
+              min={hoyISO()}
               value={form.fecha_compromiso}
               onChange={(e) => set("fecha_compromiso", e.target.value)}
+              required
             />
           </div>
 
