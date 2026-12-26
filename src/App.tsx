@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BarChart3,
   ClipboardList,
+  FileText,
   LayoutDashboard,
   LayoutGrid,
   Loader2,
@@ -14,18 +15,28 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { dbConfigurada } from "@/lib/supabase";
+import { iniciarRuta, navegar, useRuta, volver } from "@/lib/ruta";
 import { cerrarSesion, puedeVerCaja, NOMBRE_ROL, useSesion, type Perfil, type Rol } from "@/lib/auth";
 import Login from "@/screens/Login";
 import Panel from "@/screens/Panel";
 import Guias from "@/screens/Guias";
 import Tablero from "@/screens/Tablero";
 import Garantias from "@/screens/Garantias";
+import Informes from "@/screens/Informes";
 import Inventario from "@/screens/Inventario";
 import Ventas from "@/screens/Ventas";
 import Equipo from "@/screens/Equipo";
 import Indicadores from "@/screens/Indicadores";
 
-type VistaId = "panel" | "guias" | "tablero" | "garantias" | "inventario" | "ventas" | "indicadores";
+type VistaId =
+  | "panel"
+  | "guias"
+  | "tablero"
+  | "garantias"
+  | "informes"
+  | "inventario"
+  | "ventas"
+  | "indicadores";
 
 type Vista = {
   id: VistaId;
@@ -39,6 +50,7 @@ const VISTAS: Vista[] = [
   { id: "guias", label: "Guías de servicio", icon: ClipboardList },
   { id: "tablero", label: "Tablero", icon: LayoutGrid },
   { id: "garantias", label: "Garantías", icon: ShieldCheck },
+  { id: "informes", label: "Informes técnicos", icon: FileText },
   {
     id: "inventario",
     label: "Inventario",
@@ -89,33 +101,26 @@ export default function App() {
 }
 
 function Shell({ perfil }: { perfil: Perfil }) {
-  const [vista, setVista] = useState<VistaId>("panel");
+  iniciarRuta();
+  const ruta = useRuta();
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const [ordenDestino, setOrdenDestino] = useState<string | null>(null);
-  const [equipoToken, setEquipoToken] = useState<string | null>(
-    () => new URLSearchParams(window.location.search).get("equipo"),
-  );
 
   const permitidas = VISTAS.filter((v) => !v.roles || v.roles.includes(perfil.rol));
-  const actual = permitidas.find((v) => v.id === vista) ?? permitidas[0];
+  const seccion = ruta[0] ?? "panel";
+  const tokenEquipo = seccion === "equipo" ? ruta[1] ?? null : null;
+  const actual = permitidas.find((v) => v.id === seccion) ?? permitidas[0];
+
+  useEffect(() => {
+    if (!tokenEquipo && actual.id !== seccion) navegar(`#/${actual.id}`, true);
+  }, [tokenEquipo, actual.id, seccion]);
 
   function abrirGuia(id: string) {
-    setOrdenDestino(id);
-    setEquipoToken(null);
-    setVista("guias");
+    navegar(`#/guias/${encodeURIComponent(id)}`);
     setMenuAbierto(false);
-  }
-
-  function cerrarEquipo() {
-    setEquipoToken(null);
-    if (window.location.search) {
-      window.history.replaceState({}, "", window.location.pathname);
-    }
   }
 
   function abrirEquipo(token: string) {
-    setEquipoToken(token);
-    setMenuAbierto(false);
+    navegar(`#/equipo/${encodeURIComponent(token)}`);
   }
 
   const iniciales = perfil.nombre_completo
@@ -166,9 +171,7 @@ function Shell({ perfil }: { perfil: Perfil }) {
               <button
                 key={v.id}
                 onClick={() => {
-                  setVista(v.id);
-                  setOrdenDestino(null);
-                  setEquipoToken(null);
+                  navegar(`#/${v.id}`);
                   setMenuAbierto(false);
                 }}
                 className={cn(
@@ -208,7 +211,7 @@ function Shell({ perfil }: { perfil: Perfil }) {
             <Menu className="size-5" />
           </button>
           <span className="truncate text-sm font-medium">
-            {equipoToken ? "Equipo" : actual.label}
+            {tokenEquipo ? "Equipo" : actual.label}
           </span>
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden items-center gap-1.5 rounded-full border border-teal-600/30 bg-teal-600/10 px-2.5 py-1 text-[11px] font-medium text-teal-700 sm:flex dark:text-teal-400">
@@ -225,24 +228,26 @@ function Shell({ perfil }: { perfil: Perfil }) {
         </header>
 
         <main className="mx-auto max-w-6xl p-4 lg:p-8">
-          {equipoToken ? (
-            <Equipo token={equipoToken} onAbrirGuia={abrirGuia} onVolver={cerrarEquipo} />
+          {tokenEquipo ? (
+            <Equipo
+              token={tokenEquipo}
+              onAbrirGuia={abrirGuia}
+              onVolver={() => volver("#/panel")}
+            />
           ) : (
             <>
-              {actual.id === "panel" && <Panel perfil={perfil} onIrA={(v) => setVista(v)} />}
-              {actual.id === "guias" && (
-                <Guias
-                  perfil={perfil}
-                  ordenInicial={ordenDestino}
-                  onLimpiarDestino={() => setOrdenDestino(null)}
-                  onAbrirEquipo={abrirEquipo}
-                />
+              {actual.id === "panel" && (
+                <Panel perfil={perfil} onIrA={(v) => navegar(`#/${v}`)} />
               )}
+              {actual.id === "guias" && <Guias perfil={perfil} onAbrirEquipo={abrirEquipo} />}
               {actual.id === "tablero" && (
                 <Tablero perfil={perfil} onAbrirGuia={abrirGuia} />
               )}
               {actual.id === "garantias" && (
                 <Garantias onAbrirGuia={abrirGuia} onAbrirEquipo={abrirEquipo} />
+              )}
+              {actual.id === "informes" && (
+                <Informes perfil={perfil} onAbrirGuia={abrirGuia} />
               )}
               {actual.id === "inventario" && (
                 <Inventario puedeEditar={puedeVerCaja(perfil.rol)} />
@@ -269,7 +274,7 @@ function SinConfigurar() {
   const pasos = [
     "Crear un proyecto en supabase.com (región Sudamérica, zona horaria de Perú).",
     "Abrir el SQL Editor y ejecutar supabase/001_esquema_inicial.sql.",
-    "Ejecutar después supabase/002_datos_iniciales.sql, 003_operaciones.sql, 004_garantias.sql, 005_inventario.sql y 006_ventas.sql.",
+    "Ejecutar después supabase/002_datos_iniciales.sql, 003_operaciones.sql, 004_garantias.sql, 005_inventario.sql, 006_ventas.sql y 007_informes.sql.",
     "En Authentication → Users, crear los usuarios del equipo (Danny como administrador, los técnicos y recepción).",
     "Copiar la Project URL y la clave anon, pegarlas en .env.local como VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY, y reiniciar el sistema.",
   ];
@@ -289,7 +294,7 @@ function SinConfigurar() {
       <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
         <p className="text-sm font-medium">El esquema ya está escrito, falta cargarlo</p>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Son 24 tablas con sus reglas de seguridad. Sigue estos pasos una sola vez:
+          Son 25 tablas con sus reglas de seguridad. Sigue estos pasos una sola vez:
         </p>
         <ol className="mt-3 space-y-2 text-sm">
           {pasos.map((paso, i) => (

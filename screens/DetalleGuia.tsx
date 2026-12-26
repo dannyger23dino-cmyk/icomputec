@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   ClipboardList,
+  Download,
   Loader2,
   MonitorSmartphone,
   Phone,
@@ -22,6 +23,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import CobroGuia from "@/components/cobro-guia";
+import { HojaTicketDiagnostico } from "@/components/hojas-impresion";
 import { EtiquetaImpresion } from "@/components/qr-equipo";
 import {
   Select,
@@ -30,7 +33,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { puedeEditarDiagnostico, type Perfil } from "@/lib/auth";
+import { puedeEditarDiagnostico, puedeVerCaja, type Perfil } from "@/lib/auth";
+import {
+  CARACTERISTICAS_EQUIPO,
+  archivoDiagnostico,
+  construirDiagnostico,
+  pdfDiagnostico,
+} from "@/lib/documentos";
+import { useImpresion } from "@/lib/imprimir";
+import { descargarPdf, type TamanoPdf } from "@/lib/pdf";
 import {
   agregarRepuesto,
   cambiarEstado,
@@ -39,31 +50,27 @@ import {
   guardarDiagnostico,
   listarHistorial,
   listarProductos,
+  nombreMetodo,
   obtenerOrden,
+  obtenerVenta,
   quitarRepuesto,
   repuestosDeOrden,
   soles,
   tipoEquipo,
   verFecha,
   verFechaHora,
+  ventaDeOrden,
   type EstadoOrden,
   type OrdenDetalle,
+  type Pago,
   type PasoHistorial,
   type Producto,
   type RepuestoOrden,
+  type VentaResumen,
 } from "@/lib/db";
 import { cn } from "@/lib/utils";
 
-const CARACTERISTICAS: { campo: keyof OrdenDetalle; etiqueta: string }[] = [
-  { campo: "procesador", etiqueta: "Procesador" },
-  { campo: "memoria", etiqueta: "Memoria RAM" },
-  { campo: "almacenamiento", etiqueta: "SSD / HDD" },
-  { campo: "placa_madre", etiqueta: "Placa madre" },
-  { campo: "pantalla", etiqueta: "Pantalla" },
-  { campo: "lector_optico", etiqueta: "Lector óptico" },
-  { campo: "bateria", etiqueta: "Batería" },
-  { campo: "adaptador", etiqueta: "Adaptador" },
-];
+const CARACTERISTICAS = CARACTERISTICAS_EQUIPO;
 
 export default function DetalleGuia({
   ordenId,
@@ -87,8 +94,12 @@ export default function DetalleGuia({
   const [comentario, setComentario] = useState("");
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [pagosGuia, setPagosGuia] = useState<{ venta: VentaResumen; pagos: Pago[] } | null>(null);
+  const [revisandoPagos, setRevisandoPagos] = useState(false);
+  const [confirmoDevolucion, setConfirmoDevolucion] = useState(false);
 
   const [diag, setDiag] = useState({ encontrados: "", solucion: "", precio: "0", garantia: "30" });
+  const { hoja, imprimir } = useImpresion();
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -124,6 +135,33 @@ export default function DetalleGuia({
       .then(setProductos)
       .catch(() => setProductos([]));
   }, []);
+
+  const puedeVerPagos = puedeVerCaja(perfil?.rol);
+  const cerrando = nuevoEstado === "cancelado" || nuevoEstado === "no_reparable";
+
+  useEffect(() => {
+    setConfirmoDevolucion(false);
+    if (!cerrando || !puedeVerPagos) {
+      setPagosGuia(null);
+      return;
+    }
+    let vigente = true;
+    setRevisandoPagos(true);
+    (async () => {
+      try {
+        const venta = await ventaDeOrden(ordenId);
+        const detalle = venta ? await obtenerVenta(venta.id) : null;
+        if (vigente) setPagosGuia(venta && detalle ? { venta, pagos: detalle.pagos } : null);
+      } catch {
+        if (vigente) setPagosGuia(null);
+      } finally {
+        if (vigente) setRevisandoPagos(false);
+      }
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, [cerrando, puedeVerPagos, ordenId]);
 
   async function moverEstado() {
     if (!nuevoEstado) return;
@@ -234,12 +272,35 @@ export default function DetalleGuia({
   const puedeDiagnosticar = puedeEditarDiagnostico(perfil?.rol);
   const totalRepuestos = repuestos.reduce((s, r) => s + r.cantidad * r.precio_unitario, 0);
   const totalCobrar = Number(orden.precio_servicio) + totalRepuestos;
+  const pagosDevueltos = pagosGuia?.pagos ?? [];
+  const hayPagos = pagosDevueltos.length > 0;
+  const totalDevuelto = pagosDevueltos.reduce((s, p) => s + Number(p.monto), 0);
+  const saldoPendiente = pagosGuia ? Number(pagosGuia.venta.saldo) : 0;
+
+  const datosDiagnostico = construirDiagnostico(orden, {
+    encontrados: diag.encontrados,
+    solucion: diag.solucion,
+    precio: Number(diag.precio) || 0,
+    garantia: Number(diag.garantia) || 0,
+    repuestos,
+  });
+
+  function bajarDiagnostico(formato: TamanoPdf) {
+    try {
+      descargarPdf(
+        pdfDiagnostico(datosDiagnostico, formato),
+        archivoDiagnostico(datosDiagnostico, formato),
+      );
+    } catch (falla) {
+      setError(falla instanceof Error ? falla.message : "No se pudo generar el PDF.");
+    }
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="sm" onClick={onVolver} className="-ml-2">
-          <ArrowLeft className="size-4" /> Guías
+          <ArrowLeft className="size-4" /> Volver
         </Button>
         <Badge variant="outline" className={cn("font-medium", info.clase)}>
           <span className={cn("mr-1.5 size-1.5 rounded-full", info.punto)} />
@@ -329,7 +390,7 @@ export default function DetalleGuia({
                     >
                       <QrCode className="size-3.5" /> Ficha y QR
                     </Button>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => window.print()}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => imprimir("etiqueta")}>
                       <Printer className="size-3.5" /> Etiqueta
                     </Button>
                   </div>
@@ -450,6 +511,33 @@ export default function DetalleGuia({
                   </Button>
                 )}
               </form>
+
+              <Separator className="my-5" />
+              <div className="space-y-2">
+                <div>
+                  <p className="text-sm font-medium">Imprimir o descargar el diagnóstico</p>
+                  <p className="text-xs text-muted-foreground">
+                    La impresión sale en formato ticketera (80 mm) con técnico encargado y firma.
+                    Usa lo escrito arriba; guarda primero si quieres conservar los cambios.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => imprimir("diagnostico-ticket")}
+                  >
+                    <Printer className="size-3.5" /> Imprimir ticketera
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => bajarDiagnostico("A4")}>
+                    <Download className="size-3.5" /> PDF A4
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => bajarDiagnostico("A6")}>
+                    <Download className="size-3.5" /> PDF A6
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
 
@@ -564,6 +652,8 @@ export default function DetalleGuia({
               </div>
             </CardContent>
           </Card>
+
+          <CobroGuia orden={orden} repuestos={repuestos} perfil={perfil} onCambio={cargar} />
         </div>
 
         {/* Columna derecha */}
@@ -603,6 +693,58 @@ export default function DetalleGuia({
                   ))}
                 </SelectContent>
               </Select>
+              {cerrando &&
+                puedeVerPagos &&
+                (revisandoPagos ? (
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" /> Revisando los pagos de la guía…
+                  </p>
+                ) : hayPagos ? (
+                  <div className="space-y-2">
+                    <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                      <p className="flex items-center gap-1.5 font-semibold">
+                        <AlertCircle className="size-3.5 shrink-0" /> Devolución al cliente
+                      </p>
+                      <p className="mt-1 leading-snug">
+                        Esta guía tiene pagos registrados. Devuélvelos con el mismo método con que
+                        se recibieron:
+                      </p>
+                      <ul className="mt-2 space-y-1">
+                        {pagosDevueltos.map((p) => (
+                          <li key={p.id} className="flex justify-between gap-3">
+                            <span className="min-w-0 font-medium">
+                              {nombreMetodo(p.metodo)}
+                              {p.referencia ? ` · ${p.referencia}` : ""}
+                            </span>
+                            <span className="shrink-0 tabular-nums">{soles(Number(p.monto))}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="mt-2 flex justify-between gap-3 border-t border-amber-500/30 pt-1.5 font-semibold">
+                        <span>Total a devolver</span>
+                        <span className="tabular-nums">{soles(totalDevuelto)}</span>
+                      </div>
+                      {saldoPendiente > 0.009 && (
+                        <p className="mt-1 leading-snug">
+                          Queda un saldo pendiente de {soles(saldoPendiente)} que ya no se cobra.
+                        </p>
+                      )}
+                    </div>
+                    <label className="flex items-start gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 accent-teal-600"
+                        checked={confirmoDevolucion}
+                        onChange={(e) => setConfirmoDevolucion(e.target.checked)}
+                      />
+                      <span>Confirmo que devolví el pago al cliente por el mismo método.</span>
+                    </label>
+                  </div>
+                ) : (
+                  <p className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                    Esta guía no tiene pagos registrados; no hay nada que devolver al cliente.
+                  </p>
+                ))}
               <Textarea
                 rows={2}
                 placeholder="Comentario opcional: qué se hizo o qué falta."
@@ -612,7 +754,13 @@ export default function DetalleGuia({
               <Button
                 className="w-full"
                 onClick={moverEstado}
-                disabled={!nuevoEstado || ocupado === "estado"}
+                disabled={
+                  !nuevoEstado ||
+                  ocupado === "estado" ||
+                  (cerrando &&
+                    puedeVerPagos &&
+                    (revisandoPagos || (hayPagos && !confirmoDevolucion)))
+                }
               >
                 {ocupado === "estado" && <Loader2 className="size-4 animate-spin" />}
                 Guardar cambio
@@ -663,7 +811,7 @@ export default function DetalleGuia({
         </div>
       </div>
 
-      {eq && (
+      {eq && hoja === "etiqueta" && (
         <EtiquetaImpresion
           codigo={eq.codigo}
           tipo={tipoEquipo[eq.tipo] ?? eq.tipo}
@@ -671,6 +819,7 @@ export default function DetalleGuia({
           token={eq.qr_token}
         />
       )}
+      {hoja === "diagnostico-ticket" && <HojaTicketDiagnostico datos={datosDiagnostico} />}
     </div>
   );
 }

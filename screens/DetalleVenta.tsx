@@ -5,13 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import SelectorMetodo from "@/components/metodo-pago";
 import {
   Table,
   TableBody,
@@ -21,7 +15,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  METODOS,
   nombreMetodo,
   obtenerVenta,
   registrarPago,
@@ -278,20 +271,9 @@ export default function DetalleVenta({
                       onChange={(e) => setMonto(e.target.value)}
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label>Método</Label>
-                    <Select value={metodo} onValueChange={(v) => setMetodo(v as MetodoPago)}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {METODOS.map((m) => (
-                          <SelectItem key={m.valor} value={m.valor}>
-                            {m.etiqueta}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label>Método de pago</Label>
+                    <SelectorMetodo valor={metodo} onChange={setMetodo} prefijoId="abono-metodo" />
                   </div>
                   <div className="space-y-1.5 sm:col-span-2">
                     <Label htmlFor="ref-pago">Referencia (opcional)</Label>

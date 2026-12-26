@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
+import { SoloImpresion } from "@/components/solo-impresion";
 
 /** URL que lleva impresa la etiqueta. Usa el token, nunca el id interno. */
 export const urlEquipo = (token: string) => `${window.location.origin}/?equipo=${token}`;
@@ -25,8 +26,8 @@ export function useQr(texto: string) {
 }
 
 /**
- * Etiqueta para pegar en el equipo. Solo aparece al imprimir
- * (ver la regla @media print en globals.css).
+ * Etiqueta para pegar en el equipo. Solo se monta cuando se pide imprimir
+ * (useImpresion) y sale únicamente en la impresora.
  */
 export function EtiquetaImpresion({
   codigo,
@@ -42,7 +43,7 @@ export function EtiquetaImpresion({
   const imagen = useQr(urlEquipo(token));
 
   return (
-    <div className="etiqueta-impresion hidden print:block">
+    <SoloImpresion>
       <div className="w-[72mm] border-2 border-black p-3 text-black">
         <div className="flex items-center justify-between border-b border-black pb-1.5">
           <span className="text-[11px] font-bold tracking-tight">ICOMPUTEC</span>
@@ -62,6 +63,6 @@ export function EtiquetaImpresion({
           Escanee para ver el historial del equipo
         </p>
       </div>
-    </div>
+    </SoloImpresion>
   );
 }

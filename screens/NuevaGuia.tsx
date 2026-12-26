@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, ArrowLeft, BadgeCheck, Loader2, Search, UserRoundPlus } from "lucide-react";
+import SelectorMetodo from "@/components/metodo-pago";
+import { puedeVerCaja, type Perfil } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,11 +18,16 @@ import {
   buscarCliente,
   crearGuia,
   equiposDelCliente,
+  hoyISO,
   listarServicios,
   listarTecnicos,
+  nombreMetodo,
+  registrarVenta,
+  soles,
   tipoEquipo,
   type ClienteEncontrado,
   type EquipoCliente,
+  type MetodoPago,
   type Servicio,
   type Tecnico,
 } from "@/lib/db";
@@ -92,9 +99,11 @@ const CARACTERISTICAS: { campo: keyof Form; etiqueta: string; ejemplo: string }[
 ];
 
 export default function NuevaGuia({
+  perfil,
   onCancelar,
   onCreada,
 }: {
+  perfil: Perfil | null;
   onCancelar: () => void;
   onCreada: (ordenId: string, numero: string) => void;
 }) {
@@ -106,6 +115,19 @@ export default function NuevaGuia({
   const [buscando, setBuscando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pagoInicial, setPagoInicial] = useState<{
+    monto: string;
+    metodo: MetodoPago;
+    referencia: string;
+  }>({ monto: "", metodo: "efectivo", referencia: "" });
+  const [fechaSaldo, setFechaSaldo] = useState("");
+  const [guiaCreada, setGuiaCreada] = useState<{ id: string; numero: string } | null>(null);
+
+  const puedeAnotarPago = puedeVerCaja(perfil?.rol);
+  const precio = Number(form.precio_servicio) || 0;
+  const montoInicial = puedeAnotarPago ? Number(pagoInicial.monto) || 0 : 0;
+  const saldoInicial = Math.max(0, precio - montoInicial);
+  const conPagoInicial = montoInicial > 0;
 
   const set = (campo: keyof Form, valor: string) =>
     setForm((f) => ({ ...f, [campo]: valor }));
@@ -147,6 +169,10 @@ export default function NuevaGuia({
 
   async function registrar(e: React.FormEvent) {
     e.preventDefault();
+    if (guiaCreada) {
+      onCreada(guiaCreada.id, guiaCreada.numero);
+      return;
+    }
     setError(null);
 
     if (!form.nombre.trim() || !form.numero_documento.trim()) {
@@ -160,6 +186,24 @@ export default function NuevaGuia({
     if (!form.tecnico_id) {
       setError("Asigna el técnico encargado.");
       return;
+    }
+    if (puedeAnotarPago && pagoInicial.monto.trim() && !(Number(pagoInicial.monto) >= 0)) {
+      setError("El pago inicial no puede ser negativo.");
+      return;
+    }
+    if (conPagoInicial) {
+      if (precio <= 0) {
+        setError("Para anotar un pago inicial, escribe primero el precio del servicio.");
+        return;
+      }
+      if (montoInicial > precio + 0.01) {
+        setError(`El pago inicial no puede superar el precio del servicio (${soles(precio)}).`);
+        return;
+      }
+      if (saldoInicial > 0.009 && !fechaSaldo) {
+        setError("Si queda saldo del servicio, indica la fecha en que el cliente pagará el resto.");
+        return;
+      }
     }
 
     setGuardando(true);
@@ -195,10 +239,54 @@ export default function NuevaGuia({
           adaptador: form.adaptador,
           defectos_reportados: form.defectos_reportados,
           observaciones: form.observaciones,
-          precio_servicio: Number(form.precio_servicio) || 0,
+          precio_servicio: precio,
           garantia_dias: Number(form.garantia_dias) || 0,
         },
       });
+      setGuiaCreada({ id: resultado.orden_id, numero: resultado.numero });
+
+      if (conPagoInicial) {
+        const servicio = servicios.find((s) => s.id === form.servicio_id);
+        let clienteId = clienteEncontrado?.id ?? null;
+        if (!clienteId) {
+          try {
+            clienteId = (await buscarCliente(form.numero_documento))?.id ?? null;
+          } catch {
+            clienteId = null;
+          }
+        }
+        try {
+          await registrarVenta({
+            clienteId,
+            ordenId: resultado.orden_id,
+            items: [
+              {
+                descripcion: servicio
+                  ? `${servicio.nombre} · Mano de obra`
+                  : "Mano de obra",
+                cantidad: 1,
+                precio_unitario: precio,
+              },
+            ],
+            pagos: [
+              {
+                monto: montoInicial,
+                metodo: pagoInicial.metodo,
+                referencia: pagoInicial.referencia.trim() || undefined,
+              },
+            ],
+            fechaVencimiento: saldoInicial > 0.009 ? fechaSaldo : null,
+          });
+        } catch (falla) {
+          setError(
+            `La guía ${resultado.numero} quedó registrada, pero no se pudo anotar el pago inicial: ${
+              falla instanceof Error ? falla.message : "error desconocido"
+            }. Puedes registrar el cobro desde el detalle de la guía cuando esté lista.`,
+          );
+          return;
+        }
+      }
+
       onCreada(resultado.orden_id, resultado.numero);
     } catch (falla) {
       setError(falla instanceof Error ? falla.message : "No se pudo registrar la guía.");
@@ -486,10 +574,102 @@ export default function NuevaGuia({
         </CardContent>
       </Card>
 
-      {/* 4. Caracteristicas */}
+      {/* 4. Pago inicial */}
+      {puedeAnotarPago && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">4. Pago inicial (opcional)</CardTitle>
+            <CardDescription>
+              Si el cliente deja un adelanto al entregar su equipo, anótalo con su método de pago.
+              Se registra la venta de la mano de obra por el precio del servicio y el saldo queda
+              por cobrar.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="pago-inicial">Monto inicial (S/)</Label>
+              <Input
+                id="pago-inicial"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0"
+                value={pagoInicial.monto}
+                onChange={(e) => setPagoInicial((p) => ({ ...p, monto: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Déjalo vacío o en 0 si no deja adelanto: la guía se registra igual y se cobra al
+                entregar.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pago-inicial-ref">Referencia (opcional)</Label>
+              <Input
+                id="pago-inicial-ref"
+                placeholder="Nro. de operación Yape, voucher…"
+                value={pagoInicial.referencia}
+                onChange={(e) => setPagoInicial((p) => ({ ...p, referencia: e.target.value }))}
+                disabled={!conPagoInicial}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Método de pago</Label>
+              <SelectorMetodo
+                valor={pagoInicial.metodo}
+                onChange={(metodo) => setPagoInicial((p) => ({ ...p, metodo }))}
+                prefijoId="inicial-metodo"
+              />
+            </div>
+
+            {conPagoInicial && precio <= 0 && (
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                Escribe primero el precio del servicio para poder anotar un pago inicial.
+              </p>
+            )}
+
+            {conPagoInicial && precio > 0 && (
+              <div className="space-y-3 rounded-lg border bg-muted/30 p-4 text-sm sm:col-span-2">
+                <div className="flex justify-between gap-3">
+                  <span className="text-muted-foreground">Precio del servicio</span>
+                  <span className="tabular-nums">{soles(precio)}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-muted-foreground">
+                    Pago inicial ({nombreMetodo(pagoInicial.metodo)})
+                  </span>
+                  <span className="tabular-nums">{soles(montoInicial)}</span>
+                </div>
+                <div className="flex justify-between gap-3 border-t pt-1.5 font-semibold">
+                  <span>Saldo pendiente</span>
+                  <span className="tabular-nums">{soles(saldoInicial)}</span>
+                </div>
+                {montoInicial > precio + 0.01 && (
+                  <p className="text-xs text-destructive">
+                    El pago inicial no puede superar el precio del servicio ({soles(precio)}).
+                  </p>
+                )}
+                {saldoInicial > 0.009 && (
+                  <div className="space-y-1.5 sm:max-w-xs">
+                    <Label htmlFor="saldo-fecha">Fecha de pago del saldo</Label>
+                    <Input
+                      id="saldo-fecha"
+                      type="date"
+                      min={hoyISO()}
+                      value={fechaSaldo}
+                      onChange={(e) => setFechaSaldo(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 5. Caracteristicas */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">4. Características del equipo</CardTitle>
+          <CardTitle className="text-base">5. Características del equipo</CardTitle>
           <CardDescription>
             Es la foto del día de ingreso. Si el equipo vuelve meses después, se registra de nuevo
             en su propia guía.
@@ -510,10 +690,10 @@ export default function NuevaGuia({
         </CardContent>
       </Card>
 
-      {/* 5. Detalle */}
+      {/* 6. Detalle */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">5. Detalle del ingreso</CardTitle>
+          <CardTitle className="text-base">6. Detalle del ingreso</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
@@ -542,7 +722,7 @@ export default function NuevaGuia({
       <div className="flex flex-wrap items-center gap-3 pb-4">
         <Button type="submit" disabled={guardando}>
           {guardando ? <Loader2 className="size-4 animate-spin" /> : <UserRoundPlus className="size-4" />}
-          {guardando ? "Registrando…" : "Registrar guía"}
+          {guardando ? "Registrando…" : guiaCreada ? `Ir a la guía ${guiaCreada.numero}` : "Registrar guía"}
         </Button>
         <Button type="button" variant="outline" onClick={onCancelar} disabled={guardando}>
           Cancelar

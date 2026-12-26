@@ -136,21 +136,30 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
-/* Solo la etiqueta QR sale en la impresora; el resto de la pantalla se oculta. */
+/* Hojas imprimibles: solo se ve el contenido de <SoloImpresion>, que se monta
+   como hijo directo de <body> (ver components/solo-impresion.tsx). */
+.solo-impresion {
+  display: none;
+}
+
 @media print {
-  body * {
-    visibility: hidden;
+  html,
+  body {
+    background: #ffffff !important;
   }
 
-  .etiqueta-impresion,
-  .etiqueta-impresion * {
-    visibility: visible;
+  body > *:not(.solo-impresion) {
+    display: none !important;
   }
 
-  .etiqueta-impresion {
-    position: absolute;
-    left: 0;
-    top: 0;
+  .solo-impresion {
+    display: block !important;
+    position: static;
+    width: 100%;
+    color: #000000;
+    background: #ffffff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   @page {

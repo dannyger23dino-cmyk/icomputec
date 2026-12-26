@@ -22,7 +22,6 @@ import {
   hoyISO,
   listarProductos,
   listarServicios,
-  METODOS,
   registrarVenta,
   soles,
   unidadesDisponibles,
@@ -33,6 +32,7 @@ import {
   type Producto,
   type Servicio,
 } from "@/lib/db";
+import SelectorMetodo from "@/components/metodo-pago";
 import BuscadorCliente from "@/screens/BuscadorCliente";
 
 type TipoItem = "producto" | "servicio" | "manual";
@@ -561,71 +561,63 @@ export default function VentaForm({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {pagos.map((p) => (
-            <div key={p.clave} className="grid gap-3 sm:grid-cols-12">
-              <div className="space-y-1.5 sm:col-span-3">
-                <Label>Método</Label>
-                <Select
-                  value={p.metodo}
-                  onValueChange={(v) =>
+          {pagos.map((p, i) => (
+            <div key={p.clave} className="space-y-3 rounded-lg border p-3">
+              <div className="space-y-1.5">
+                <Label>Método de pago</Label>
+                <SelectorMetodo
+                  valor={p.metodo}
+                  prefijoId={`pago-metodo-${i}`}
+                  onChange={(metodo) =>
                     setPagos((ps) =>
-                      ps.map((x) => (x.clave === p.clave ? { ...x, metodo: v as MetodoPago } : x)),
-                    )
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {METODOS.map((m) => (
-                      <SelectItem key={m.valor} value={m.valor}>
-                        {m.etiqueta}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5 sm:col-span-3">
-                <Label>Monto (S/)</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={p.monto}
-                  onChange={(e) =>
-                    setPagos((ps) =>
-                      ps.map((x) => (x.clave === p.clave ? { ...x, monto: e.target.value } : x)),
+                      ps.map((x) => (x.clave === p.clave ? { ...x, metodo } : x)),
                     )
                   }
                 />
               </div>
-              <div className="space-y-1.5 sm:col-span-5">
-                <Label>Referencia (opcional)</Label>
-                <Input
-                  placeholder="Nro. de operación Yape, voucher, etc."
-                  value={p.referencia}
-                  onChange={(e) =>
-                    setPagos((ps) =>
-                      ps.map((x) =>
-                        x.clave === p.clave ? { ...x, referencia: e.target.value } : x,
-                      ),
-                    )
-                  }
-                />
-              </div>
-              <div className="flex items-end sm:col-span-1">
-                {pagos.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Quitar pago"
-                    className="text-muted-foreground hover:text-destructive"
-                    onClick={() => setPagos((ps) => ps.filter((x) => x.clave !== p.clave))}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                )}
+              <div className="grid gap-3 sm:grid-cols-12">
+                <div className="space-y-1.5 sm:col-span-3">
+                  <Label>Monto (S/)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={p.monto}
+                    onChange={(e) =>
+                      setPagos((ps) =>
+                        ps.map((x) => (x.clave === p.clave ? { ...x, monto: e.target.value } : x)),
+                      )
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-8">
+                  <Label>Referencia (opcional)</Label>
+                  <Input
+                    placeholder="Nro. de operación Yape, voucher, etc."
+                    value={p.referencia}
+                    onChange={(e) =>
+                      setPagos((ps) =>
+                        ps.map((x) =>
+                          x.clave === p.clave ? { ...x, referencia: e.target.value } : x,
+                        ),
+                      )
+                    }
+                  />
+                </div>
+                <div className="flex items-end sm:col-span-1">
+                  {pagos.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Quitar pago"
+                      className="text-muted-foreground hover:text-destructive"
+                      onClick={() => setPagos((ps) => ps.filter((x) => x.clave !== p.clave))}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           ))}

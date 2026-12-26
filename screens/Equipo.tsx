@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import {
   AlertCircle,
   ArrowLeft,
   ChevronRight,
+  Download,
+  FileText,
   Loader2,
   Phone,
   Printer,
@@ -13,7 +16,16 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { HojaTicketEquipo } from "@/components/hojas-impresion";
 import { EtiquetaImpresion, urlEquipo, useQr } from "@/components/qr-equipo";
+import {
+  archivoFichaEquipo,
+  construirFichaEquipo,
+  pdfFichaEquipo,
+} from "@/lib/documentos";
+import { useImpresion } from "@/lib/imprimir";
+import { descargarPdf } from "@/lib/pdf";
+import { esDemo } from "@/lib/supabase";
 import {
   diasHasta,
   estadoInfo,
@@ -43,8 +55,10 @@ export default function Equipo({
   const [garantias, setGarantias] = useState<Garantia[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorFicha, setErrorFicha] = useState<string | null>(null);
 
   const imagenQr = useQr(urlEquipo(token));
+  const { hoja, imprimir } = useImpresion();
 
   useEffect(() => {
     let vigente = true;
@@ -95,6 +109,23 @@ export default function Equipo({
 
   const cli = equipo.clientes;
   const cliente = cli?.nombre ?? "Sin cliente";
+  const url = urlEquipo(token);
+  const ficha = construirFichaEquipo(equipo, ordenes, garantias, url);
+
+  function bajarFicha() {
+    setErrorFicha(null);
+    try {
+      let qr: { size: number; data: Uint8Array } | null = null;
+      try {
+        qr = QRCode.create(url, { errorCorrectionLevel: "M" }).modules;
+      } catch {
+        qr = null;
+      }
+      descargarPdf(pdfFichaEquipo(ficha, qr), archivoFichaEquipo(ficha));
+    } catch (falla) {
+      setErrorFicha(falla instanceof Error ? falla.message : "No se pudo generar el PDF.");
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -162,11 +193,53 @@ export default function Equipo({
                 </div>
               )}
               <p className="break-all text-center font-mono text-[10px] text-muted-foreground">
-                {urlEquipo(token)}
+                {url}
               </p>
-              <Button variant="outline" className="w-full" onClick={() => window.print()}>
+              <Button variant="outline" className="w-full" onClick={() => imprimir("etiqueta")}>
                 <Printer className="size-4" /> Imprimir etiqueta
               </Button>
+              {esDemo && (
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  Modo demostración: el QR de los equipos de ejemplo abre esta ficha desde
+                  cualquier celular. Los equipos creados en este navegador solo guardan sus datos
+                  aquí hasta conectar Supabase.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <FileText className="size-4 text-muted-foreground" /> Ficha del equipo
+              </CardTitle>
+              <CardDescription>
+                Toda esta ficha (datos del equipo, propietario, historial de servicio, garantías y
+                QR) para imprimir en ticketera o guardar en PDF.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {errorFicha && (
+                <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                  <span className="leading-snug">{errorFicha}</span>
+                </div>
+              )}
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => imprimir("ficha-ticket")}
+                >
+                  <Printer className="size-4" /> Imprimir ticketera
+                </Button>
+                <Button type="button" onClick={bajarFicha}>
+                  <Download className="size-4" /> Descargar PDF
+                </Button>
+              </div>
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                La impresión ticketera sale en rollo de 80 mm; el PDF se descarga en hoja A4.
+              </p>
             </CardContent>
           </Card>
         </div>
@@ -262,12 +335,15 @@ export default function Equipo({
         </div>
       </div>
 
-      <EtiquetaImpresion
-        codigo={equipo.codigo}
-        tipo={tipoEquipo[equipo.tipo] ?? equipo.tipo}
-        cliente={cliente}
-        token={token}
-      />
+      {hoja === "etiqueta" && (
+        <EtiquetaImpresion
+          codigo={equipo.codigo}
+          tipo={tipoEquipo[equipo.tipo] ?? equipo.tipo}
+          cliente={cliente}
+          token={token}
+        />
+      )}
+      {hoja === "ficha-ticket" && <HojaTicketEquipo ficha={ficha} />}
     </div>
   );
 }

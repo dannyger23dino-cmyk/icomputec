@@ -213,6 +213,9 @@ export function mensajeError(error: { message: string } | null) {
   if (/cotizacion_no_existe/.test(m)) return "No se encontró la cotización.";
   if (/item_sin_descripcion/.test(m)) return "Cada línea necesita una descripción.";
   if (/fecha_invalida/.test(m)) return "Elige la fecha de la caja.";
+  if (/cliente_obligatorio/.test(m)) return "Escribe el nombre del cliente.";
+  if (/solucion_obligatoria/.test(m)) return "Escribe la solución aplicada.";
+  if (/informe_no_existe/.test(m)) return "No se encontró el informe.";
   return m;
 }
 
@@ -1153,6 +1156,93 @@ export async function cerrarCaja(datos: {
     diferencia: number;
     detalle: { metodo: MetodoPago; sistema: number; contado: number; diferencia: number }[];
   };
+}
+
+export type InformeTecnico = {
+  id: string;
+  numero: string;
+  orden_id: string | null;
+  orden_numero: string | null;
+  cliente_nombre: string;
+  cliente_documento: string | null;
+  cliente_telefono: string | null;
+  equipo_codigo: string | null;
+  equipo_tipo: string | null;
+  equipo_marca: string | null;
+  equipo_modelo: string | null;
+  equipo_serie: string | null;
+  defectos_reportados: string | null;
+  diagnostico: string | null;
+  solucion: string;
+  tecnico: string | null;
+  garantia_dias: number | null;
+  creado_por: string | null;
+  creado_en: string;
+};
+
+export type NuevoInforme = {
+  ordenId: string;
+  ordenNumero: string;
+  clienteNombre: string;
+  clienteDocumento: string;
+  clienteTelefono: string;
+  equipoCodigo: string;
+  equipoTipo: string;
+  equipoMarca: string;
+  equipoModelo: string;
+  equipoSerie: string;
+  defectosReportados: string;
+  diagnostico: string;
+  solucion: string;
+  tecnico: string;
+  garantiaDias: number | null;
+};
+
+export async function listarInformes(): Promise<InformeTecnico[]> {
+  const { data, error } = await cliente()
+    .from("informes_tecnicos")
+    .select("*")
+    .order("creado_en", { ascending: false })
+    .limit(200);
+
+  if (error) throw new Error(mensajeError(error));
+  return (data ?? []) as unknown as InformeTecnico[];
+}
+
+export async function obtenerInforme(id: string): Promise<InformeTecnico> {
+  const { data, error } = await cliente()
+    .from("informes_tecnicos")
+    .select("*")
+    .eq("id", id)
+    .single();
+
+  if (error) throw new Error(mensajeError(error));
+  return data as unknown as InformeTecnico;
+}
+
+export async function crearInforme(datos: NuevoInforme) {
+  const { data, error } = await cliente().rpc("crear_informe", {
+    p_orden_id: datos.ordenId || null,
+    p_informe: {
+      orden_numero: datos.ordenNumero.trim() || null,
+      cliente_nombre: datos.clienteNombre.trim(),
+      cliente_documento: datos.clienteDocumento.trim() || null,
+      cliente_telefono: datos.clienteTelefono.trim() || null,
+      equipo_codigo: datos.equipoCodigo.trim() || null,
+      equipo_tipo: datos.equipoTipo.trim() || null,
+      equipo_marca: datos.equipoMarca.trim() || null,
+      equipo_modelo: datos.equipoModelo.trim() || null,
+      equipo_serie: datos.equipoSerie.trim() || null,
+      defectos_reportados: datos.defectosReportados.trim() || null,
+      diagnostico: datos.diagnostico.trim() || null,
+      solucion: datos.solucion.trim(),
+      tecnico: datos.tecnico.trim() || null,
+      garantia_dias: datos.garantiaDias,
+    },
+  });
+
+  if (error) throw new Error(mensajeError(error));
+  return data as { informe_id: string; numero: string };
 }
 
 export async function unidadesDisponibles(productoId: string) {

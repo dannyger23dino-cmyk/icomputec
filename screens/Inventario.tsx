@@ -30,20 +30,16 @@ import {
   type Producto,
 } from "@/lib/db";
 import { cn } from "@/lib/utils";
+import { navegar, useRuta, volver } from "@/lib/ruta";
 import DetalleProducto from "@/screens/DetalleProducto";
 import ProductoForm from "@/screens/ProductoForm";
 import CompraForm from "@/screens/CompraForm";
 
 type Filtro = "todos" | "bajo" | "sin_rotacion";
 
-type Vista =
-  | { tipo: "lista" }
-  | { tipo: "nuevo" }
-  | { tipo: "compra" }
-  | { tipo: "producto"; id: string };
-
 export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
-  const [vista, setVista] = useState<Vista>({ tipo: "lista" });
+  const ruta = useRuta();
+  const sub = ruta[1] ?? null;
   const [productos, setProductos] = useState<Producto[]>([]);
   const [dias, setDias] = useState(90);
   const [cargando, setCargando] = useState(true);
@@ -66,8 +62,8 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (vista.tipo === "lista") void cargar();
-  }, [vista.tipo, cargar]);
+    if (!sub) void cargar();
+  }, [sub, cargar]);
 
   const bajoMinimo = useMemo(
     () => productos.filter((p) => p.stock_actual <= p.stock_minimo),
@@ -101,30 +97,36 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
     );
   }, [productos, bajoMinimo, sinRotacion, filtro, busqueda]);
 
-  if (vista.tipo === "nuevo") {
+  if (sub === "nuevo") {
     return (
       <ProductoForm
-        onCancelar={() => setVista({ tipo: "lista" })}
-        onCreado={(id) => setVista({ tipo: "producto", id })}
+        onCancelar={() => volver("#/inventario")}
+        onCreado={(id) => {
+          void cargar();
+          navegar(`#/inventario/${encodeURIComponent(id)}`, true);
+        }}
       />
     );
   }
 
-  if (vista.tipo === "compra") {
+  if (sub === "compra") {
     return (
       <CompraForm
-        onCancelar={() => setVista({ tipo: "lista" })}
-        onGuardada={() => setVista({ tipo: "lista" })}
+        onCancelar={() => volver("#/inventario")}
+        onGuardada={() => {
+          void cargar();
+          volver("#/inventario");
+        }}
       />
     );
   }
 
-  if (vista.tipo === "producto") {
+  if (sub) {
     return (
       <DetalleProducto
-        productoId={vista.id}
+        productoId={sub}
         puedeEditar={puedeEditar}
-        onVolver={() => setVista({ tipo: "lista" })}
+        onVolver={() => volver("#/inventario")}
         onCambio={() => void cargar()}
       />
     );
@@ -158,10 +160,10 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
         </div>
         {puedeEditar && (
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setVista({ tipo: "compra" })}>
+            <Button variant="outline" onClick={() => navegar("#/inventario/compra")}>
               <ShoppingCart className="size-4" /> Registrar compra
             </Button>
-            <Button onClick={() => setVista({ tipo: "nuevo" })}>
+            <Button onClick={() => navegar("#/inventario/nuevo")}>
               <Plus className="size-4" /> Nuevo producto
             </Button>
           </div>
@@ -252,7 +254,7 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
                   </p>
                 </div>
                 {productos.length === 0 && puedeEditar && (
-                  <Button onClick={() => setVista({ tipo: "nuevo" })}>
+                  <Button onClick={() => navegar("#/inventario/nuevo")}>
                     <Plus className="size-4" /> Nuevo producto
                   </Button>
                 )}
@@ -280,7 +282,7 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
                         <TableRow
                           key={p.id}
                           className="cursor-pointer"
-                          onClick={() => setVista({ tipo: "producto", id: p.id })}
+                          onClick={() => navegar(`#/inventario/${encodeURIComponent(p.id)}`)}
                         >
                           <TableCell>
                             <p className="font-medium">{p.nombre}</p>
@@ -329,7 +331,7 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
                   return (
                     <button
                       key={p.id}
-                      onClick={() => setVista({ tipo: "producto", id: p.id })}
+                      onClick={() => navegar(`#/inventario/${encodeURIComponent(p.id)}`)}
                       className="w-full rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50"
                     >
                       <div className="flex items-start justify-between gap-3">

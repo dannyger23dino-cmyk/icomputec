@@ -4,7 +4,7 @@
 
 import { tablas, USUARIO_DEMO, type Fila } from "@/demo/datos";
 
-const CLAVE = "icomputec-datos-v4";
+const CLAVE = "icomputec-datos-v5";
 
 function cargar() {
   try {
@@ -580,6 +580,23 @@ const operaciones: Record<string, (a: Entrada) => any> = {
     return null;
   },
 
+  crear_informe: (a) => {
+    const datos = (a.p_informe ?? {}) as Entrada;
+    if (!String(datos.cliente_nombre ?? "").trim()) throw new Error("cliente_obligatorio");
+    if (!String(datos.solucion ?? "").trim()) throw new Error("solucion_obligatoria");
+    const numero = siguienteNumero("informes_tecnicos", "INF");
+    const id = nuevoId("informe");
+    filasDe("informes_tecnicos").unshift({
+      id,
+      numero,
+      orden_id: a.p_orden_id || null,
+      ...datos,
+      creado_por: sesion?.user?.id ?? null,
+      creado_en: new Date().toISOString(),
+    });
+    return { informe_id: id, numero };
+  },
+
   cerrar_caja: (a) => {
     const detalle = Object.entries(a.p_conteos as Record<string, string>).map(([metodo, valor]) => {
       const fila = filasDe("v_caja_por_metodo").find(
@@ -619,6 +636,7 @@ const operaciones: Record<string, (a: Entrada) => any> = {
 };
 
 export const dbConfigurada = true;
+export const esDemo = true;
 
 export const supabase = {
   from(tabla: string) {

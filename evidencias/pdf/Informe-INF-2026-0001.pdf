@@ -1,0 +1,88 @@
+%PDF-1.4
+%âãÏÓ
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Title (Informe técnico INF-2026-0001) /Author (ICOMPUTEC) /Creator (ICOMPUTEC) /Producer (ICOMPUTEC) /CreationDate (D:20261223232649-05'00') >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 3499 >>
+stream
+0.06 0.46 0.43 rg BT /F2 8.5 Tf 1 0 0 1 46 788.66 Tm (ICOMPUTEC · Servicio técnico) Tj ET
+0.06 0.06 0.06 rg BT /F2 22 Tf 1 0 0 1 46 762.74 Tm (INFORME TÉCNICO) Tj ET
+0.42 0.42 0.42 rg BT /F1 10.5 Tf 1 0 0 1 46 747.22 Tm (INF-2026-0001 · 11 dic. 2026, 12:12 p. m. · Guía O-2026-0039) Tj ET
+0.06 0.46 0.43 RG 1.2 w 46 736.39 m 549.28 736.39 l S
+0.06 0.46 0.43 rg BT /F2 12 Tf 1 0 0 1 46 708.19 Tm (Datos del cliente) Tj ET
+0.78 0.8 0.8 RG 0.6 w 46 704.59 m 549.28 704.59 l S
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 691.28 Tm (Nombre) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 689.99 Tm (María Quispe Rojas) Tj ET
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 675.08 Tm (Documento) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 673.79 Tm (45872136) Tj ET
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 658.88 Tm (Teléfono) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 657.59 Tm (987 654 321) Tj ET
+0.06 0.46 0.43 rg BT /F2 12 Tf 1 0 0 1 46 631.79 Tm (Datos del equipo) Tj ET
+0.78 0.8 0.8 RG 0.6 w 46 628.19 m 549.28 628.19 l S
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 614.88 Tm (Código) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 613.59 Tm (EQ-0001) Tj ET
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 598.68 Tm (Tipo) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 597.39 Tm (Laptop) Tj ET
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 582.48 Tm (Marca) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 581.19 Tm (Lenovo) Tj ET
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 566.28 Tm (Modelo) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 564.99 Tm (ThinkPad T14) Tj ET
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 550.08 Tm (N.º de serie) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 548.79 Tm (PF3XK92A) Tj ET
+0.06 0.46 0.43 rg BT /F2 12 Tf 1 0 0 1 46 522.99 Tm (Defectos reportados) Tj ET
+0.78 0.8 0.8 RG 0.6 w 46 519.39 m 549.28 519.39 l S
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 46 504.79 Tm (Sistema muy lento, con virus.) Tj ET
+0.06 0.46 0.43 rg BT /F2 12 Tf 1 0 0 1 46 481.39 Tm (Solución) Tj ET
+0.78 0.8 0.8 RG 0.6 w 46 477.79 m 549.28 477.79 l S
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 464.57 Tm (DIAGNÓSTICO) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 46 450.02 Tm (Instalación de Windows con malware.) Tj ET
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 433.59 Tm (SOLUCIÓN APLICADA) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 46 419.04 Tm (Formateo, instalación limpia y controladores.) Tj ET
+0.06 0.46 0.43 rg BT /F2 12 Tf 1 0 0 1 46 395.64 Tm (Responsable) Tj ET
+0.78 0.8 0.8 RG 0.6 w 46 392.04 m 549.28 392.04 l S
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 378.73 Tm (Técnico responsable) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 377.44 Tm (Wilian) Tj ET
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 362.53 Tm (Garantía) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 361.24 Tm (30 días) Tj ET
+0.06 0.46 0.43 rg BT /F2 12 Tf 1 0 0 1 46 335.44 Tm (Técnico encargado) Tj ET
+0.78 0.8 0.8 RG 0.6 w 46 331.84 m 549.28 331.84 l S
+0.42 0.42 0.42 rg BT /F2 8.5 Tf 1 0 0 1 46 318.53 Tm (Nombre) Tj ET
+0.06 0.06 0.06 rg BT /F1 10 Tf 1 0 0 1 186.92 317.24 Tm (Wilian) Tj ET
+0.06 0.06 0.06 RG 0.8 w 46 277.64 m 236 277.64 l S
+0.42 0.42 0.42 rg BT /F1 8 Tf 1 0 0 1 46 266.14 Tm (Firma del técnico encargado) Tj ET
+0.78 0.8 0.8 RG 0.5 w 46 38.55 m 549.28 38.55 l S
+0.45 0.45 0.45 rg BT /F1 7.5 Tf 1 0 0 1 46 24.3 Tm (ICOMPUTEC · Informe técnico INF-2026-0001) Tj ET
+0.45 0.45 0.45 rg BT /F1 7.5 Tf 1 0 0 1 502.99 24.3 Tm (Página 1 de 1) Tj ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000000483 00000 n 
+0000000625 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 5 0 R >>
+startxref
+4176
+%%EOF

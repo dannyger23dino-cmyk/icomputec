@@ -32,6 +32,7 @@ import {
   type OrdenLista,
 } from "@/lib/db";
 import { cn } from "@/lib/utils";
+import { navegar, useRuta, volver } from "@/lib/ruta";
 import NuevaGuia from "@/screens/NuevaGuia";
 import DetalleGuia from "@/screens/DetalleGuia";
 
@@ -45,34 +46,20 @@ const FILTROS: { id: Filtro; etiqueta: string }[] = [
   { id: "entregadas", etiqueta: "Entregadas" },
 ];
 
-type Vista = { tipo: "lista" } | { tipo: "nueva" } | { tipo: "detalle"; id: string };
-
 export default function Guias({
   perfil,
-  ordenInicial,
-  onLimpiarDestino,
   onAbrirEquipo,
 }: {
   perfil: Perfil | null;
-  ordenInicial?: string | null;
-  onLimpiarDestino?: () => void;
   onAbrirEquipo?: (token: string) => void;
 }) {
-  const [vista, setVista] = useState<Vista>(
-    ordenInicial ? { tipo: "detalle", id: ordenInicial } : { tipo: "lista" },
-  );
+  const ruta = useRuta();
+  const sub = ruta[1] ?? null;
   const [ordenes, setOrdenes] = useState<OrdenLista[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todas");
-
-  useEffect(() => {
-    if (ordenInicial) {
-      setVista({ tipo: "detalle", id: ordenInicial });
-      onLimpiarDestino?.();
-    }
-  }, [ordenInicial, onLimpiarDestino]);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -87,8 +74,8 @@ export default function Guias({
   }, []);
 
   useEffect(() => {
-    if (vista.tipo === "lista") void cargar();
-  }, [vista.tipo, cargar]);
+    if (!sub) void cargar();
+  }, [sub, cargar]);
 
   const porFiltro = useMemo(() => {
     const enTaller = (o: OrdenLista) => !ESTADOS_CERRADOS.includes(o.estado);
@@ -120,21 +107,26 @@ export default function Guias({
     });
   }, [porFiltro, filtro, busqueda]);
 
-  if (vista.tipo === "nueva") {
+  if (sub === "nueva") {
     return (
       <NuevaGuia
-        onCancelar={() => setVista({ tipo: "lista" })}
-        onCreada={(id) => setVista({ tipo: "detalle", id })}
+        perfil={perfil}
+        onCancelar={() => volver("#/guias")}
+        onCreada={(id) => {
+          void cargar();
+          navegar(`#/guias/${encodeURIComponent(id)}`, true);
+        }}
       />
     );
   }
 
-  if (vista.tipo === "detalle") {
+  if (sub) {
     return (
       <DetalleGuia
-        ordenId={vista.id}
+        key={sub}
+        ordenId={sub}
         perfil={perfil}
-        onVolver={() => setVista({ tipo: "lista" })}
+        onVolver={() => volver("#/guias")}
         onAbrirEquipo={onAbrirEquipo}
       />
     );
@@ -150,7 +142,7 @@ export default function Guias({
             tiempo.
           </p>
         </div>
-        <Button onClick={() => setVista({ tipo: "nueva" })}>
+        <Button onClick={() => navegar("#/guias/nueva")}>
           <Plus className="size-4" /> Nueva guía
         </Button>
       </div>
@@ -218,7 +210,7 @@ export default function Guias({
                   </p>
                 </div>
                 {ordenes.length === 0 && (
-                  <Button onClick={() => setVista({ tipo: "nueva" })}>
+                  <Button onClick={() => navegar("#/guias/nueva")}>
                     <Plus className="size-4" /> Nueva guía
                   </Button>
                 )}
@@ -248,7 +240,7 @@ export default function Guias({
                         <TableRow
                           key={o.id}
                           className="cursor-pointer"
-                          onClick={() => setVista({ tipo: "detalle", id: o.id })}
+                          onClick={() => navegar(`#/guias/${encodeURIComponent(o.id)}`)}
                         >
                           <TableCell className="font-mono text-xs">{o.numero}</TableCell>
                           <TableCell>
@@ -302,7 +294,7 @@ export default function Guias({
                   return (
                     <button
                       key={o.id}
-                      onClick={() => setVista({ tipo: "detalle", id: o.id })}
+                      onClick={() => navegar(`#/guias/${encodeURIComponent(o.id)}`)}
                       className="w-full rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50"
                     >
                       <div className="flex items-start justify-between gap-3">

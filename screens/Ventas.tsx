@@ -40,6 +40,7 @@ import {
   type VentaResumen,
 } from "@/lib/db";
 import { cn } from "@/lib/utils";
+import { navegar, useRuta, volver } from "@/lib/ruta";
 import Caja from "@/screens/Caja";
 import CobrarReparacion from "@/screens/CobrarReparacion";
 import CotizacionForm from "@/screens/CotizacionForm";
@@ -47,12 +48,6 @@ import DetalleVenta from "@/screens/DetalleVenta";
 import VentaForm from "@/screens/VentaForm";
 
 type Tab = "ventas" | "cobrar" | "cotizaciones" | "porcobrar" | "caja" | "precios";
-
-type Vista =
-  | { tipo: "lista" }
-  | { tipo: "nueva" }
-  | { tipo: "venta"; id: string }
-  | { tipo: "cotizacion" };
 
 const TABS: { id: Tab; etiqueta: string; icon: typeof Receipt }[] = [
   { id: "ventas", etiqueta: "Ventas", icon: Receipt },
@@ -71,8 +66,9 @@ const diaLocal = (iso: string) => {
 };
 
 export default function Ventas() {
+  const ruta = useRuta();
+  const sub = ruta[1] ?? null;
   const [tab, setTab] = useState<Tab>("ventas");
-  const [vista, setVista] = useState<Vista>({ tipo: "lista" });
   const [ventas, setVentas] = useState<VentaResumen[]>([]);
   const [cuentas, setCuentas] = useState<CuentaPorCobrar[]>([]);
   const [cotizaciones, setCotizaciones] = useState<Cotizacion[]>([]);
@@ -105,8 +101,8 @@ export default function Ventas() {
   }, []);
 
   useEffect(() => {
-    void cargar();
-  }, [cargar]);
+    if (!sub) void cargar();
+  }, [sub, cargar]);
 
   const hoy = hoyISO();
 
@@ -115,40 +111,40 @@ export default function Ventas() {
   const porCobrar = useMemo(() => cuentas.reduce((s, c) => s + Number(c.saldo), 0), [cuentas]);
   const vencidas = cuentas.filter((c) => c.vencida);
 
-  if (vista.tipo === "nueva") {
+  if (sub === "nueva") {
     return (
       <VentaForm
-        onCancelar={() => setVista({ tipo: "lista" })}
+        onCancelar={() => volver("#/ventas")}
         onCreada={(id) => {
           void cargar();
-          setVista({ tipo: "venta", id });
+          navegar(`#/ventas/${encodeURIComponent(id)}`, true);
         }}
       />
     );
   }
 
-  if (vista.tipo === "venta") {
-    return (
-      <DetalleVenta
-        ventaId={vista.id}
-        onVolver={() => {
-          void cargar();
-          setVista({ tipo: "lista" });
-        }}
-        onCambio={() => void cargar()}
-      />
-    );
-  }
-
-  if (vista.tipo === "cotizacion") {
+  if (sub === "cotizacion") {
     return (
       <CotizacionForm
-        onCancelar={() => setVista({ tipo: "lista" })}
+        onCancelar={() => volver("#/ventas")}
         onCreada={() => {
           void cargar();
-          setVista({ tipo: "lista" });
           setTab("cotizaciones");
+          volver("#/ventas");
         }}
+      />
+    );
+  }
+
+  if (sub) {
+    return (
+      <DetalleVenta
+        ventaId={sub}
+        onVolver={() => {
+          void cargar();
+          volver("#/ventas");
+        }}
+        onCambio={() => void cargar()}
       />
     );
   }
@@ -164,12 +160,12 @@ export default function Ventas() {
           </p>
         </div>
         {tab === "ventas" && (
-          <Button onClick={() => setVista({ tipo: "nueva" })}>
+          <Button onClick={() => navegar("#/ventas/nueva")}>
             <Plus className="size-4" /> Nueva venta
           </Button>
         )}
         {tab === "cotizaciones" && (
-          <Button onClick={() => setVista({ tipo: "cotizacion" })}>
+          <Button onClick={() => navegar("#/ventas/cotizacion")}>
             <Plus className="size-4" /> Nueva cotización
           </Button>
         )}
@@ -256,13 +252,16 @@ export default function Ventas() {
                         Registra una venta de mostrador o cobra una reparación terminada.
                       </p>
                     </div>
-                    <Button onClick={() => setVista({ tipo: "nueva" })}>
+                    <Button onClick={() => navegar("#/ventas/nueva")}>
                       <Plus className="size-4" /> Nueva venta
                     </Button>
                   </CardContent>
                 </Card>
               ) : (
-                <ListaVentas ventas={ventas} onAbrir={(id) => setVista({ tipo: "venta", id })} />
+                <ListaVentas
+                  ventas={ventas}
+                  onAbrir={(id) => navegar(`#/ventas/${encodeURIComponent(id)}`)}
+                />
               )}
             </>
           )}
@@ -271,7 +270,7 @@ export default function Ventas() {
             <CobrarReparacion
               onCobrada={(id) => {
                 void cargar();
-                setVista({ tipo: "venta", id });
+                navegar(`#/ventas/${encodeURIComponent(id)}`);
               }}
             />
           )}
@@ -280,12 +279,15 @@ export default function Ventas() {
             <ListaCotizaciones
               cotizaciones={cotizaciones}
               onCambio={() => void cargar()}
-              onNueva={() => setVista({ tipo: "cotizacion" })}
+              onNueva={() => navegar("#/ventas/cotizacion")}
             />
           )}
 
           {tab === "porcobrar" && (
-            <ListaCuentas cuentas={cuentas} onAbrir={(id) => setVista({ tipo: "venta", id })} />
+            <ListaCuentas
+              cuentas={cuentas}
+              onAbrir={(id) => navegar(`#/ventas/${encodeURIComponent(id)}`)}
+            />
           )}
 
           {tab === "caja" && <Caja onCerrada={() => void cargar()} />}
