@@ -21,6 +21,7 @@ const COLUMNAS: EstadoOrden[] = [
   "esperando_repuesto",
   "en_reparacion",
   "listo",
+  "entregado",
 ];
 
 export default function Tablero({
@@ -109,7 +110,7 @@ export default function Tablero({
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge variant="outline" className="font-normal">
-          {visibles.filter((o) => COLUMNAS.includes(o.estado)).length} en taller
+          {visibles.filter((o) => COLUMNAS.includes(o.estado) && o.estado !== "entregado").length} en taller
         </Badge>
         {atrasadas > 0 && (
           <Badge variant="outline" className="border-destructive/30 bg-destructive/10 font-medium text-destructive">
@@ -217,7 +218,11 @@ export default function Tablero({
                               <span className="truncate text-[10px] text-muted-foreground">
                                 {o.perfiles?.nombre_completo ?? "Sin técnico"}
                               </span>
-                              {o.fecha_compromiso && (
+                              {estado === "entregado" ? (
+                                <span className="shrink-0 text-[10px] text-muted-foreground">
+                                  Entregado: {verFecha(o.fecha_entrega)}
+                                </span>
+                              ) : o.fecha_compromiso ? (
                                 <span
                                   className={cn(
                                     "shrink-0 text-[10px]",
@@ -228,7 +233,7 @@ export default function Tablero({
                                 >
                                   {verFecha(o.fecha_compromiso)}
                                 </span>
-                              )}
+                              ) : null}
                             </div>
                           </div>
                         </Card>
@@ -243,8 +248,8 @@ export default function Tablero({
       )}
 
       <p className="text-xs text-muted-foreground">
-        Las guías entregadas, canceladas o no reparables no aparecen en el tablero: se ven desde
-        “Guías de servicio”.
+        Las guías canceladas o no reparables no aparecen en el tablero: se ven desde “Guías de
+        servicio”. Las entregadas quedan separadas y no cuentan como atrasadas.
       </p>
     </div>
   );

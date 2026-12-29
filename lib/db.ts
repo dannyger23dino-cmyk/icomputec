@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { esDemo, supabase } from "@/lib/supabase";
 
 export type EstadoOrden =
   | "recibido"
@@ -237,6 +237,9 @@ export function mensajeError(error: { message: string } | null) {
     return "Un producto con número de serie se vende de una unidad por línea.";
   if (/venta_no_existe/.test(m)) return "No se encontró la venta.";
   if (/caja_ya_cerrada/.test(m)) return "La caja de ese día ya está cerrada.";
+  if (/caja_no_abierta/.test(m)) return "Inicia la caja de ese día antes de cerrarla.";
+  if (/monto_inicial_invalido/.test(m))
+    return "El fondo inicial debe ser un monto válido igual o mayor que cero.";
   if (/cotizacion_sin_opciones/.test(m)) return "Agrega al menos una opción a la cotización.";
   if (/cotizacion_no_existe/.test(m)) return "No se encontró la cotización.";
   if (/item_sin_descripcion/.test(m)) return "Cada línea necesita una descripción.";
@@ -389,6 +392,35 @@ export type EquipoDetalle = {
     tipo_documento: string;
   } | null;
 };
+
+export type SeguimientoPublicoQr = {
+  equipo_codigo: string;
+  equipo_tipo: string;
+  equipo_marca: string | null;
+  equipo_modelo: string | null;
+  cliente_nombre: string;
+  cliente_telefono: string | null;
+  cliente_tipo_documento: string;
+  cliente_numero_documento: string;
+  guia_numero: string | null;
+  servicio_nombre: string | null;
+  estado: EstadoOrden | null;
+  fecha_ingreso: string | null;
+  fecha_compromiso: string | null;
+  fecha_entrega: string | null;
+  historial: { estado: EstadoOrden; fecha: string }[];
+};
+
+export async function obtenerSeguimientoPublicoQr(
+  token: string,
+): Promise<SeguimientoPublicoQr | null> {
+  const { data, error } = await cliente().rpc("seguimiento_publico_qr", {
+    p_qr_token: token,
+  });
+
+  if (error) throw new Error(mensajeError(error));
+  return ((data as SeguimientoPublicoQr[] | null)?.[0] ?? null);
+}
 
 /** El QR impreso lleva qr_token; nunca se expone el id interno. */
 export async function obtenerEquipoPorToken(token: string): Promise<EquipoDetalle | null> {
@@ -619,12 +651,14 @@ const SELECCION_PRODUCTO =
   "id, sku, nombre, categoria, marca, modelo, unidad, precio_venta, costo_ultimo," +
   "stock_actual, stock_minimo, control_stock, ultimo_movimiento_en, activo, creado_en";
 
-export async function listarProductos(): Promise<Producto[]> {
-  const { data, error } = await cliente()
+export async function listarProductos(incluirInactivos = false): Promise<Producto[]> {
+  let consulta = cliente()
     .from("productos")
-    .select(SELECCION_PRODUCTO)
-    .eq("activo", true)
-    .order("nombre");
+    .select(SELECCION_PRODUCTO);
+
+  if (!incluirInactivos) consulta = consulta.eq("activo", true);
+
+  const { data, error } = await consulta.order("nombre");
 
   if (error) throw new Error(mensajeError(error));
   return (data ?? []) as unknown as Producto[];
@@ -664,8 +698,12 @@ export async function crearProducto(datos: DatosProducto): Promise<Producto> {
       modelo: datos.modelo.trim() || null,
       unidad: datos.unidad.trim() || "unidad",
       precio_venta: datos.precio_venta,
+      costo_ultimo: 0,
+      stock_actual: 0,
       stock_minimo: datos.stock_minimo,
       control_stock: datos.control_stock,
+      ultimo_movimiento_en: null,
+      activo: true,
     })
     .select(SELECCION_PRODUCTO)
     .single();
@@ -679,6 +717,11 @@ export async function actualizarProducto(
   campos: Partial<Pick<Producto, "nombre" | "precio_venta" | "stock_minimo" | "marca" | "modelo">>,
 ) {
   const { error } = await cliente().from("productos").update(campos).eq("id", id);
+  if (error) throw new Error(mensajeError(error));
+}
+
+export async function actualizarEstadoProducto(id: string, activo: boolean) {
+  const { error } = await cliente().from("productos").update({ activo }).eq("id", id);
   if (error) throw new Error(mensajeError(error));
 }
 
@@ -997,9 +1040,24 @@ export type CierreCaja = {
 
 export type CajaMetodo = { fecha: string; metodo: MetodoPago; total: number };
 
+export type CajaMovimiento = {
+  id: string;
+  fecha: string;
+  fecha_hora: string;
+  monto: number;
+  metodo: MetodoPago;
+  venta_numero: string;
+  tipo: "mostrador" | "orden_servicio";
+  cliente: string;
+  guia_numero: string | null;
+  servicio: string;
+  descripcion: string;
+};
+
 export type LineaVenta = {
   producto_id?: string | null;
   servicio_id?: string | null;
+  orden_repuesto_id?: string;
   unidad_id?: string | null;
   descripcion: string;
   cantidad: number;
@@ -1078,6 +1136,18 @@ export async function listarCuentas(): Promise<CuentaPorCobrar[]> {
 }
 
 export async function cajaDelDia(fecha: string): Promise<CajaMetodo[]> {
+  if (esDemo) {
+    const movimientos = await cajaMovimientosDelDia(fecha);
+    const totales = new Map<MetodoPago, number>();
+    for (const movimiento of movimientos) {
+      totales.set(
+        movimiento.metodo,
+        (totales.get(movimiento.metodo) ?? 0) + Number(movimiento.monto),
+      );
+    }
+    return [...totales].map(([metodo, total]) => ({ fecha, metodo, total }));
+  }
+
   const { data, error } = await cliente()
     .from("v_caja_por_metodo")
     .select("fecha, metodo, total")
@@ -1085,6 +1155,19 @@ export async function cajaDelDia(fecha: string): Promise<CajaMetodo[]> {
 
   if (error) throw new Error(mensajeError(error));
   return (data ?? []) as CajaMetodo[];
+}
+
+export async function cajaMovimientosDelDia(fecha: string): Promise<CajaMovimiento[]> {
+  const { data, error } = await cliente()
+    .from("v_caja_movimientos")
+    .select(
+      "id, fecha, fecha_hora, monto, metodo, venta_numero, tipo, cliente, guia_numero, servicio, descripcion",
+    )
+    .eq("fecha", fecha)
+    .order("fecha_hora", { ascending: false });
+
+  if (error) throw new Error(mensajeError(error));
+  return (data ?? []) as CajaMovimiento[];
 }
 
 export async function listarCierres(): Promise<CierreCaja[]> {
@@ -1099,6 +1182,16 @@ export async function listarCierres(): Promise<CierreCaja[]> {
 
   if (error) throw new Error(mensajeError(error));
   return (data ?? []) as unknown as CierreCaja[];
+}
+
+export async function abrirCaja(datos: { fecha: string; montoInicial: number }) {
+  const { data, error } = await cliente().rpc("abrir_caja", {
+    p_fecha: datos.fecha,
+    p_monto_inicial: datos.montoInicial,
+  });
+
+  if (error) throw new Error(mensajeError(error));
+  return data as { cierre_id: string; fecha: string; monto_inicial: number };
 }
 
 export async function listarCotizaciones(): Promise<Cotizacion[]> {

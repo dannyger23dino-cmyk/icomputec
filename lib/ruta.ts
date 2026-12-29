@@ -68,7 +68,7 @@ export function iniciarRuta() {
   const token = url.searchParams.get("equipo");
   if (token) {
     url.searchParams.delete("equipo");
-    url.hash = `#/equipo/${encodeURIComponent(token)}`;
+    url.hash = `#/seguimiento/${encodeURIComponent(token)}`;
     history.replaceState({ dentro: false }, "", url.pathname + url.search + url.hash);
     window.dispatchEvent(new Event(EVENTO));
   } else if (!url.hash) {

@@ -154,9 +154,10 @@ export default function CobrarReparacion({
       ...repuestos
         .filter((r) => !r.venta_id)
         .map((r) => ({
-        descripcion: `${r.productos?.nombre ?? "Repuesto"} (${r.cantidad} ${r.productos?.unidad ?? "un"})`,
-        cantidad: 1,
-        precio_unitario: r.cantidad * Number(r.precio_unitario),
+          orden_repuesto_id: r.id,
+          descripcion: `${r.productos?.nombre ?? "Repuesto"} (${r.cantidad} ${r.productos?.unidad ?? "un"})`,
+          cantidad: 1,
+          precio_unitario: r.cantidad * Number(r.precio_unitario),
         })),
     ];
 

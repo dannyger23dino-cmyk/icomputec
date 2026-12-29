@@ -142,6 +142,7 @@ export default function CobroGuia({
         precio_unitario: Number(orden.precio_servicio),
       },
       ...repuestosPorCobrar.map((r) => ({
+        orden_repuesto_id: r.id,
         descripcion: `${r.productos?.nombre ?? "Repuesto"} (${r.cantidad} ${r.productos?.unidad ?? "un"})`,
         cantidad: 1,
         precio_unitario: r.cantidad * Number(r.precio_unitario),

@@ -47,7 +47,7 @@ export default function CobroRepuesto({
 
   if (!puedeVerCaja(perfil?.rol)) return null;
   if (item.venta_id) {
-    return <p className="text-xs font-medium text-teal-700 dark:text-teal-300">Cobrado por separado</p>;
+    return <p className="text-xs font-medium text-teal-700 dark:text-teal-300">Ya cobrado · no se cobrará otra vez</p>;
   }
 
   const total = item.cantidad * Number(item.precio_unitario);

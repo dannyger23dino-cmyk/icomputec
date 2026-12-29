@@ -11,9 +11,32 @@ function cargar() {
     const guardado = localStorage.getItem(CLAVE);
     if (!guardado) return;
     const datos = JSON.parse(guardado) as Record<string, Fila[]>;
+    let normalizado = false;
     for (const [tabla, filas] of Object.entries(datos)) {
-      if (Array.isArray(filas)) tablas[tabla] = filas;
+      if (!Array.isArray(filas)) continue;
+      tablas[tabla] = filas;
+      if (tabla === "productos") {
+        for (const producto of filas) {
+          if (producto.activo === undefined) {
+            producto.activo = true;
+            normalizado = true;
+          }
+          if (producto.stock_actual === undefined) {
+            producto.stock_actual = 0;
+            normalizado = true;
+          }
+          if (producto.costo_ultimo === undefined) {
+            producto.costo_ultimo = 0;
+            normalizado = true;
+          }
+          if (producto.ultimo_movimiento_en === undefined) {
+            producto.ultimo_movimiento_en = null;
+            normalizado = true;
+          }
+        }
+      }
     }
+    if (normalizado) guardar();
   } catch {
     /* si lo guardado está dañado se arranca con los datos iniciales */
   }
@@ -216,6 +239,48 @@ const perfilActual = () => {
   return perfil ? { nombre_completo: perfil.nombre_completo } : null;
 };
 
+function movimientosCajaDemo() {
+  const formatoFecha = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
+  return filasDe("pagos").flatMap((pago) => {
+    const venta = filasDe("v_ventas_resumen").find((v) => v.id === pago.venta_id);
+    if (!venta || venta.estado !== "completada") return [];
+
+    const items = filasDe("venta_items").filter((item) => item.venta_id === venta.id);
+    const orden = venta.orden_id
+      ? filasDe("ordenes_servicio").find((o) => o.id === venta.orden_id)
+      : null;
+    const servicio = orden?.servicio_id
+      ? filasDe("servicios").find((s) => s.id === orden.servicio_id)?.nombre
+      : items.find((item) => item.servicio_id)?.descripcion;
+    const partesFecha = formatoFecha.formatToParts(new Date(pago.fecha));
+    const fecha = `${partesFecha.find((p) => p.type === "year")?.value}-${partesFecha.find((p) => p.type === "month")?.value}-${partesFecha.find((p) => p.type === "day")?.value}`;
+
+    return [
+      {
+        id: pago.id,
+        fecha,
+        fecha_hora: pago.fecha,
+        monto: pago.monto,
+        metodo: pago.metodo,
+        venta_numero: venta.numero,
+        tipo: venta.tipo,
+        cliente: venta.cliente || "Cliente varios",
+        guia_numero: venta.orden_numero,
+        servicio: servicio || (venta.tipo === "orden_servicio" ? "Servicio técnico" : "Venta de productos"),
+        descripcion: items.length
+          ? items.map((item) => `${item.cantidad} × ${item.descripcion}`).join(" · ")
+          : "Sin detalle registrado",
+      },
+    ];
+  });
+}
+
 function moverStock(productoId: string, cantidad: number, tipo: string, nota: string, referencia: string | null) {
   const producto = filasDe("productos").find((p) => p.id === productoId);
   if (!producto) return;
@@ -371,6 +436,20 @@ function registrarVenta(a: Entrada) {
   const ventaId = nuevoId("venta");
   const cliente = a.p_cliente_id ? filasDe("clientes").find((c) => c.id === a.p_cliente_id) : null;
   const orden = a.p_orden_id ? filasDe("ordenes_servicio").find((o) => o.id === a.p_orden_id) : null;
+  const repuestosVinculados = items.flatMap((item) => {
+    if (!item.orden_repuesto_id) return [];
+    if (!orden || item.producto_id) throw new Error("repuesto_no_existe");
+    const repuesto = filasDe("orden_repuestos").find((r) => r.id === item.orden_repuesto_id);
+    if (!repuesto || repuesto.orden_id !== orden.id) throw new Error("repuesto_no_existe");
+    if (repuesto.venta_id) throw new Error("repuesto_ya_cobrado");
+    if (
+      Number(item.cantidad) * Number(item.precio_unitario) !==
+      repuesto.cantidad * Number(repuesto.precio_unitario)
+    ) {
+      throw new Error("repuesto_no_existe");
+    }
+    return [repuesto];
+  });
   const fecha = new Date().toISOString();
 
   filasDe("v_ventas_resumen").unshift({
@@ -417,6 +496,8 @@ function registrarVenta(a: Entrada) {
       if (disponible >= 0) filasDe("v_unidades_disponibles").splice(disponible, 1);
     }
   }
+
+  for (const repuesto of repuestosVinculados) repuesto.venta_id = ventaId;
 
   for (const pago of pagos) {
     filasDe("pagos").push({
@@ -653,6 +734,48 @@ const operaciones: Record<string, (a: Entrada) => any> = {
     return null;
   },
 
+  seguimiento_publico_qr: (a) => {
+    const equipo = filasDe("equipos").find((e) => e.qr_token === a.p_qr_token);
+    if (!equipo) return [];
+
+    const cliente =
+      equipo.clientes ?? filasDe("clientes").find((c) => c.id === equipo.cliente_id);
+    if (!cliente) return [];
+
+    const orden = filasDe("ordenes_servicio")
+      .filter((o) => o.equipo_id === equipo.id)
+      .sort((a, b) => b.fecha_ingreso.localeCompare(a.fecha_ingreso))[0];
+    const servicio = orden
+      ? filasDe("servicios").find((s) => s.id === orden.servicio_id)
+      : null;
+    const historial = orden
+      ? filasDe("orden_historial")
+          .filter((h) => h.orden_id === orden.id)
+          .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
+          .map((h) => ({ estado: h.estado_nuevo, fecha: h.creado_en }))
+      : [];
+
+    return [
+      {
+        equipo_codigo: equipo.codigo,
+        equipo_tipo: equipo.tipo,
+        equipo_marca: equipo.marca,
+        equipo_modelo: equipo.modelo,
+        cliente_nombre: cliente.nombre,
+        cliente_telefono: cliente.telefono,
+        cliente_tipo_documento: cliente.tipo_documento,
+        cliente_numero_documento: cliente.numero_documento,
+        guia_numero: orden?.numero ?? null,
+        servicio_nombre: servicio?.nombre ?? orden?.servicios?.nombre ?? null,
+        estado: orden?.estado ?? null,
+        fecha_ingreso: orden?.fecha_ingreso ?? null,
+        fecha_compromiso: orden?.fecha_compromiso ?? null,
+        fecha_entrega: orden?.fecha_entrega ?? null,
+        historial,
+      },
+    ];
+  },
+
   crear_informe: (a) => {
     const datos = (a.p_informe ?? {}) as Entrada;
     if (!String(datos.cliente_nombre ?? "").trim()) throw new Error("cliente_obligatorio");
@@ -670,30 +793,55 @@ const operaciones: Record<string, (a: Entrada) => any> = {
     return { informe_id: id, numero };
   },
 
+  abrir_caja: (a) => {
+    const fecha = String(a.p_fecha ?? "");
+    const montoInicial = Number(a.p_monto_inicial);
+    if (!fecha) throw new Error("fecha_invalida");
+    if (!Number.isFinite(montoInicial) || montoInicial < 0) {
+      throw new Error("monto_inicial_invalido");
+    }
+
+    let cierre = filasDe("cierres_caja").find((c) => c.fecha === fecha);
+    if (cierre?.estado === "cerrado") throw new Error("caja_ya_cerrada");
+    if (!cierre) {
+      cierre = {
+        id: nuevoId("cierre"),
+        fecha,
+        monto_inicial: montoInicial,
+        estado: "abierto",
+        abierto_en: new Date().toISOString(),
+        cerrado_en: null,
+        observaciones: null,
+        cierre_caja_detalle: [],
+      };
+      filasDe("cierres_caja").unshift(cierre);
+    } else {
+      cierre.monto_inicial = montoInicial;
+    }
+
+    return { cierre_id: cierre.id, fecha, monto_inicial: montoInicial };
+  },
+
   cerrar_caja: (a) => {
+    const cierre = filasDe("cierres_caja").find((c) => c.fecha === a.p_fecha);
+    if (!cierre || cierre.estado !== "abierto") throw new Error("caja_no_abierta");
+    const movimientos = movimientosCajaDemo().filter((movimiento) => movimiento.fecha === a.p_fecha);
     const detalle = Object.entries(a.p_conteos as Record<string, string>).map(([metodo, valor]) => {
-      const fila = filasDe("v_caja_por_metodo").find(
-        (m) => m.fecha === a.p_fecha && m.metodo === metodo,
-      );
-      const sistema = (fila?.total ?? 0) + (metodo === "efectivo" ? Number(a.p_monto_inicial ?? 0) : 0);
+      const cobrado = movimientos
+        .filter((movimiento) => movimiento.metodo === metodo)
+        .reduce((total, movimiento) => total + Number(movimiento.monto), 0);
+      const sistema = cobrado + (metodo === "efectivo" ? Number(cierre.monto_inicial) : 0);
       const contado = Number(valor) || 0;
       return { metodo, monto_sistema: sistema, monto_contado: contado, diferencia: contado - sistema };
     });
     const totalSistema = detalle.reduce((s, d) => s + d.monto_sistema, 0);
     const totalContado = detalle.reduce((s, d) => s + d.monto_contado, 0);
-    const id = nuevoId("cierre");
-    filasDe("cierres_caja").unshift({
-      id,
-      fecha: a.p_fecha,
-      monto_inicial: Number(a.p_monto_inicial ?? 0),
-      estado: "cerrado",
-      abierto_en: new Date().toISOString(),
-      cerrado_en: new Date().toISOString(),
-      observaciones: a.p_observaciones || null,
-      cierre_caja_detalle: detalle,
-    });
+    cierre.estado = "cerrado";
+    cierre.cerrado_en = new Date().toISOString();
+    cierre.observaciones = a.p_observaciones || null;
+    cierre.cierre_caja_detalle = detalle;
     return {
-      cierre_id: id,
+      cierre_id: cierre.id,
       fecha: a.p_fecha,
       total_sistema: totalSistema,
       total_contado: totalContado,
@@ -713,7 +861,7 @@ export const esDemo = true;
 
 export const supabase = {
   from(tabla: string) {
-    const filas = filasDe(tabla);
+    const filas = tabla === "v_caja_movimientos" ? movimientosCajaDemo() : filasDe(tabla);
     return {
       select: () => new Consulta(filas),
       insert: (datos: Fila | Fila[]) =>

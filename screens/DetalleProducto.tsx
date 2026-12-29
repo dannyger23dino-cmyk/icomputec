@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Archive,
   AlertCircle,
   ArrowLeft,
   Check,
@@ -24,7 +25,19 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
   actualizarProducto,
+  actualizarEstadoProducto,
   ajustarStock,
   CATEGORIAS,
   ESTADOS_UNIDAD,
@@ -134,6 +147,26 @@ export default function DetalleProducto({
     }
   }
 
+  async function cambiarEstadoCatalogo(activo: boolean) {
+    setOcupado("estado");
+    setError(null);
+    setAviso(null);
+    try {
+      await actualizarEstadoProducto(productoId, activo);
+      await cargar();
+      onCambio();
+      setAviso(
+        activo
+          ? "Producto reactivado y disponible en inventario, ventas y guías."
+          : "Producto retirado del catálogo. Se conservaron su stock y su historial.",
+      );
+    } catch (falla) {
+      setError(falla instanceof Error ? falla.message : "No se pudo actualizar el catálogo.");
+    } finally {
+      setOcupado(null);
+    }
+  }
+
   if (cargando) {
     return (
       <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
@@ -174,6 +207,9 @@ export default function DetalleProducto({
             <Badge variant="outline" className="font-normal">
               <Tag className="mr-1 size-3" />
               {categoria}
+            </Badge>
+            <Badge variant="outline" className={producto.activo ? "" : "text-muted-foreground"}>
+              {producto.activo ? "Activo" : "Retirado"}
             </Badge>
             <span>
               {producto.control_stock === "serie" ? "Control por serie" : "Control por cantidad"}
@@ -519,6 +555,68 @@ export default function DetalleProducto({
                     Registrar ajuste
                   </Button>
                 </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {puedeEditar && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Archive className="size-4 text-muted-foreground" />
+                  {producto.activo ? "Retirar del catálogo" : "Producto retirado"}
+                </CardTitle>
+                <CardDescription>
+                  {producto.activo
+                    ? "Ya no se ofrecerá en ventas ni en las guías. El stock y el historial se conservan."
+                    : "Este producto está oculto de las listas activas. Puedes volver a habilitarlo."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {producto.activo ? (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        className="w-full"
+                        disabled={ocupado !== null}
+                      >
+                        Retirar producto
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>¿Retirar {producto.nombre} del catálogo?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          No se borrarán el stock ni el historial. El producto dejará de aparecer
+                          en inventario activo, ventas y guías; podrás reactivarlo desde el filtro
+                          “Retirados”.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction
+                          variant="destructive"
+                          onClick={() => void cambiarEstadoCatalogo(false)}
+                        >
+                          Retirar del catálogo
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={ocupado !== null}
+                    onClick={() => void cambiarEstadoCatalogo(true)}
+                  >
+                    {ocupado === "estado" && <Loader2 className="size-4 animate-spin" />}
+                    Reactivar producto
+                  </Button>
+                )}
               </CardContent>
             </Card>
           )}

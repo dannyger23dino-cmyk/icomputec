@@ -26,6 +26,7 @@ import Informes from "@/screens/Informes";
 import Inventario from "@/screens/Inventario";
 import Ventas from "@/screens/Ventas";
 import Equipo from "@/screens/Equipo";
+import SeguimientoPublico from "@/screens/SeguimientoPublico";
 import Indicadores from "@/screens/Indicadores";
 
 type VistaId =
@@ -71,7 +72,14 @@ const VISTAS: Vista[] = [
 ];
 
 export default function App() {
+  iniciarRuta();
+  const ruta = useRuta();
   const { sesion, perfil, cargando, error } = useSesion();
+  const seguimientoQr = ruta[0] === "seguimiento";
+
+  if (seguimientoQr) {
+    return <SeguimientoPublico token={ruta[1] ?? ""} />;
+  }
 
   if (!dbConfigurada) return <SinConfigurar />;
   if (cargando) return <Cargando />;
@@ -274,7 +282,7 @@ function SinConfigurar() {
   const pasos = [
     "Crear un proyecto en supabase.com (región Sudamérica, zona horaria de Perú).",
     "Abrir el SQL Editor y ejecutar supabase/001_esquema_inicial.sql.",
-    "Ejecutar después supabase/002_datos_iniciales.sql, 003_operaciones.sql, 004_garantias.sql, 005_inventario.sql, 006_ventas.sql y 007_informes.sql.",
+    "Ejecutar después supabase/002_datos_iniciales.sql, 003_operaciones.sql, 004_garantias.sql, 005_inventario.sql, 006_ventas.sql, 007_informes.sql, 008_reingresos_y_cobros_repuestos.sql, 009_vincular_repuestos_a_ventas.sql, 010_seguimiento_publico_qr.sql, 011_caja_diaria_detalle.sql y 012_abrir_caja_diaria.sql.",
     "En Authentication → Users, crear los usuarios del equipo (Danny como administrador, los técnicos y recepción).",
     "Copiar la Project URL y la clave anon, pegarlas en .env.local como VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY, y reiniciar el sistema.",
   ];

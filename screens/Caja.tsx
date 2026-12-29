@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, Check, Loader2, Lock, Wallet } from "lucide-react";
+import { AlertCircle, Check, Eye, Loader2, Lock, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,12 +16,17 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   cajaDelDia,
+  cajaMovimientosDelDia,
+  abrirCaja,
   cerrarCaja,
   hoyISO,
   listarCierres,
   METODOS,
+  nombreMetodo,
   soles,
   verFecha,
+  verFechaHora,
+  type CajaMovimiento,
   type CajaMetodo,
   type CierreCaja,
 } from "@/lib/db";
@@ -30,24 +35,48 @@ import { cn } from "@/lib/utils";
 const conteosVacios = () =>
   Object.fromEntries(METODOS.map((m) => [m.valor, ""])) as Record<string, string>;
 
+const claveFondoPendiente = (dia: string) => `icomputec:caja:fondo-pendiente:${dia}`;
+
+function leerFondoPendiente(dia: string) {
+  if (typeof window === "undefined") return "0";
+  try {
+    return window.localStorage.getItem(claveFondoPendiente(dia)) ?? "0";
+  } catch {
+    return "0";
+  }
+}
+
 export default function Caja({ onCerrada }: { onCerrada: () => void }) {
   const [fecha, setFecha] = useState(hoyISO());
-  const [montoInicial, setMontoInicial] = useState("0");
+  const [montoInicial, setMontoInicial] = useState(() => leerFondoPendiente(hoyISO()));
   const [conteos, setConteos] = useState<Record<string, string>>(conteosVacios);
   const [observaciones, setObservaciones] = useState("");
 
   const [cobros, setCobros] = useState<CajaMetodo[]>([]);
+  const [movimientos, setMovimientos] = useState<CajaMovimiento[]>([]);
   const [cierres, setCierres] = useState<CierreCaja[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [cargandoMovimientos, setCargandoMovimientos] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const cargarCobros = useCallback(async (dia: string) => {
+    setCargandoMovimientos(true);
+    setError(null);
+    setCobros([]);
+    setMovimientos([]);
     try {
-      setCobros(await cajaDelDia(dia));
+      const [totales, detalle] = await Promise.all([
+        cajaDelDia(dia),
+        cajaMovimientosDelDia(dia),
+      ]);
+      setCobros(totales);
+      setMovimientos(detalle);
     } catch (falla) {
       setError(falla instanceof Error ? falla.message : "No se pudo leer la caja del día.");
+    } finally {
+      setCargandoMovimientos(false);
     }
   }, []);
 
@@ -69,17 +98,48 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
     return mapa;
   }, [cobros]);
 
-  const fondo = Number(montoInicial) || 0;
+  const cierreDelDia = cierres.find((c) => c.fecha === fecha && c.estado === "cerrado");
+  const cajaAbiertaDelDia = cierres.find((c) => c.fecha === fecha && c.estado === "abierto");
+  const fondoGuardado = cajaAbiertaDelDia?.monto_inicial ?? cierreDelDia?.monto_inicial;
+  const fondo = Number(fondoGuardado ?? montoInicial) || 0;
+  const cajaIniciada = Boolean(cajaAbiertaDelDia);
   const totalVentas = METODOS.reduce((s, m) => s + sistemaPorMetodo[m.valor], 0);
+  const totalCobradoDelDia = movimientos.reduce(
+    (total, movimiento) => total + Number(movimiento.monto),
+    0,
+  );
   const totalSistema = totalVentas + fondo;
   const totalContado = METODOS.reduce((s, m) => s + (Number(conteos[m.valor]) || 0), 0);
   const diferenciaTotal = totalContado - totalSistema;
 
-  const cierreDelDia = cierres.find((c) => c.fecha === fecha && c.estado === "cerrado");
   const sinConteo = totalContado <= 0;
 
   function esperado(metodo: string) {
     return sistemaPorMetodo[metodo] + (metodo === "efectivo" ? fondo : 0);
+  }
+
+  async function iniciarCaja() {
+    setError(null);
+    setAviso(null);
+    const inicial = Number(montoInicial);
+    if (!Number.isFinite(inicial) || inicial < 0) {
+      setError("El fondo inicial debe ser un monto válido igual o mayor que cero.");
+      return;
+    }
+
+    setGuardando(true);
+    try {
+      const apertura = await abrirCaja({ fecha, montoInicial: inicial });
+      setCierres(await listarCierres());
+      setMontoInicial(String(apertura.monto_inicial));
+      setAviso(
+        `Caja del ${verFecha(apertura.fecha)} iniciada con fondo de ${soles(apertura.monto_inicial)}. Los pagos y abonos del día se registran automáticamente.`,
+      );
+    } catch (falla) {
+      setError(falla instanceof Error ? falla.message : "No se pudo iniciar la caja.");
+    } finally {
+      setGuardando(false);
+    }
   }
 
   async function cerrar(e: React.FormEvent) {
@@ -108,6 +168,7 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
         )}.`,
       );
       setCierres(await listarCierres());
+      await cargarCobros(fecha);
       setConteos(conteosVacios());
       setObservaciones("");
       onCerrada();
@@ -143,9 +204,10 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
       <form onSubmit={cerrar} className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Cierre del día</CardTitle>
+            <CardTitle className="text-base">Caja del día</CardTitle>
             <CardDescription>
-              Compara lo que el sistema cobró por cada método contra lo que hay realmente en caja.
+              Guarda el fondo inicial aquí. Los cobros se acumulan automáticamente y podrás
+              compararlos con el efectivo contado al cerrar.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -157,7 +219,9 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
                 max={hoyISO()}
                 value={fecha}
                 onChange={(e) => {
-                  setFecha(e.target.value);
+                  const nuevaFecha = e.target.value;
+                  setFecha(nuevaFecha);
+                  setMontoInicial(leerFondoPendiente(nuevaFecha));
                   setAviso(null);
                   setConteos(conteosVacios());
                 }}
@@ -170,12 +234,48 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
                 type="number"
                 min="0"
                 step="0.01"
-                value={montoInicial}
-                onChange={(e) => setMontoInicial(e.target.value)}
+                value={fondoGuardado ?? montoInicial}
+                disabled={cajaIniciada || Boolean(cierreDelDia)}
+                onChange={(e) => {
+                  const valor = e.target.value;
+                  setMontoInicial(valor);
+                  try {
+                    window.localStorage.setItem(claveFondoPendiente(fecha), valor);
+                  } catch {
+                    setError(
+                      "No se pudo guardar el fondo en este navegador. Presiona Enter o el botón para guardarlo en la caja.",
+                    );
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (!guardando && !cajaIniciada && !cierreDelDia) void iniciarCaja();
+                  }
+                }}
               />
               <p className="text-xs text-muted-foreground">
-                El sencillo con el que se abrió el día. Se suma al efectivo esperado.
+                {cajaIniciada
+                  ? `Fondo guardado al iniciar. Se suma al efectivo esperado (${soles(fondo)}).`
+                  : cierreDelDia
+                    ? "Fondo inicial guardado en este cierre."
+                    : "Guarda este fondo antes de cambiar de pantalla."}
               </p>
+              {!cajaIniciada && !cierreDelDia && (
+                <Button
+                  type="button"
+                  onClick={() => void iniciarCaja()}
+                  disabled={guardando}
+                  className="mt-2"
+                >
+                  {guardando ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Wallet className="size-4" />
+                  )}
+                  {guardando ? "Guardando…" : "Guardar fondo inicial"}
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -187,21 +287,22 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
                 <Lock className="size-4" /> La caja del {verFecha(fecha)} ya está cerrada.
               </p>
               <p className="text-sm text-muted-foreground">
-                Sistema {soles(cierreDelDia.cierre_caja_detalle.reduce((s, d) => s + Number(d.monto_sistema), 0))}{" "}
+                Cobrado en pagos {soles(totalCobradoDelDia)} · esperado en caja{" "}
+                {soles(cierreDelDia.cierre_caja_detalle.reduce((s, d) => s + Number(d.monto_sistema), 0))}{" "}
                 · contado{" "}
                 {soles(cierreDelDia.cierre_caja_detalle.reduce((s, d) => s + Number(d.monto_contado), 0))}.
-                Elige otra fecha para cerrar.
+                Revisa debajo el detalle de servicios y cobros de la fecha.
               </p>
             </CardContent>
           </Card>
-        ) : (
+        ) : !cajaIniciada ? null : (
           <>
             <Card className="overflow-hidden py-0">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-6">Método</TableHead>
-                    <TableHead className="text-right">Sistema</TableHead>
+                    <TableHead className="text-right">Cobrado</TableHead>
                     <TableHead className="text-right">Esperado</TableHead>
                     <TableHead className="w-36 text-right">Contado</TableHead>
                     <TableHead className="pr-6 text-right">Diferencia</TableHead>
@@ -328,8 +429,77 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-base">Cobros registrados del día</CardTitle>
+          <CardDescription>
+            Cada pago o abono se registra automáticamente; el total cobrado no incluye saldos pendientes.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="px-0">
+          {cargandoMovimientos ? (
+            <div className="flex items-center gap-2 px-6 py-8 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" /> Cargando cobros…
+            </div>
+          ) : movimientos.length === 0 ? (
+            <p className="px-6 py-6 text-center text-sm text-muted-foreground">
+              No hay pagos registrados el {verFecha(fecha)}.
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-6">Hora</TableHead>
+                  <TableHead>Cliente y servicio</TableHead>
+                  <TableHead>Descripción</TableHead>
+                  <TableHead>Método</TableHead>
+                  <TableHead className="pr-6 text-right">Cobrado</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {movimientos.map((movimiento) => (
+                  <TableRow key={movimiento.id}>
+                    <TableCell className="whitespace-nowrap pl-6 text-xs text-muted-foreground">
+                      {verFechaHora(movimiento.fecha_hora)}
+                    </TableCell>
+                    <TableCell className="min-w-40 text-sm">
+                      <p className="font-medium">{movimiento.cliente}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {movimiento.guia_numero
+                          ? `${movimiento.guia_numero} · ${movimiento.servicio}`
+                          : movimiento.servicio}
+                      </p>
+                    </TableCell>
+                    <TableCell className="min-w-48 text-xs text-muted-foreground">
+                      {movimiento.descripcion}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">
+                      {nombreMetodo(movimiento.metodo)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap pr-6 text-right text-sm font-medium tabular-nums">
+                      {soles(movimiento.monto)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                <TableRow>
+                  <TableCell colSpan={4} className="pl-6 text-right font-semibold">
+                    Total cobrado
+                  </TableCell>
+                  <TableCell className="pr-6 text-right font-semibold tabular-nums">
+                    {soles(totalCobradoDelDia)}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-base">Cierres anteriores</CardTitle>
-          <CardDescription>Histórico de cierres de caja.</CardDescription>
+          <CardDescription>
+            Selecciona la fecha con el icono del ojo para revisar los servicios, guías y cobros de
+            ese cierre.
+          </CardDescription>
         </CardHeader>
         <CardContent className="px-0">
           {cierres.length === 0 ? (
@@ -342,7 +512,7 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
                 <TableRow>
                   <TableHead className="pl-6">Fecha</TableHead>
                   <TableHead>Estado</TableHead>
-                  <TableHead className="text-right">Sistema</TableHead>
+                  <TableHead className="text-right">Esperado</TableHead>
                   <TableHead className="text-right">Contado</TableHead>
                   <TableHead className="pr-6 text-right">Diferencia</TableHead>
                 </TableRow>
@@ -355,7 +525,24 @@ export default function Caja({ onCerrada }: { onCerrada: () => void }) {
                   const dif = contado - sistema;
                   return (
                     <TableRow key={c.id}>
-                      <TableCell className="pl-6 text-sm">{verFecha(c.fecha)}</TableCell>
+                      <TableCell className="pl-6 text-sm">
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          className="-ml-3 h-auto px-3 py-1"
+                          aria-label={`Ver cierre, servicios y cobros del ${verFecha(c.fecha)}`}
+                          onClick={() => {
+                            setFecha(c.fecha);
+                            setMontoInicial(leerFondoPendiente(c.fecha));
+                            setAviso(null);
+                            setConteos(conteosVacios());
+                          }}
+                        >
+                          <Eye className="size-3.5" />
+                          {verFecha(c.fecha)}
+                        </Button>
+                      </TableCell>
                       <TableCell>
                         <Badge
                           variant="outline"

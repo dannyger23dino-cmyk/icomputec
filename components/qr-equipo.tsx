@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { SoloImpresion } from "@/components/solo-impresion";
 
-/** URL que lleva impresa la etiqueta. Usa el token, nunca el id interno. */
-export const urlEquipo = (token: string) => `${window.location.origin}/?equipo=${token}`;
+/** URL pública de seguimiento. Usa el token, nunca el id interno. */
+export const urlEquipo = (token: string) =>
+  `${window.location.origin}/#/seguimiento/${encodeURIComponent(token)}`;
 
 export function useQr(texto: string) {
   const [imagen, setImagen] = useState<string | null>(null);

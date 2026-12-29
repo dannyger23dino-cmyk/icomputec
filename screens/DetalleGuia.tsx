@@ -191,8 +191,8 @@ export default function DetalleGuia({
       setError("Elige el repuesto que se usó.");
       return;
     }
-    if (!cantidad || cantidad <= 0) {
-      setError("La cantidad del repuesto debe ser mayor a cero.");
+    if (!Number.isInteger(cantidad) || cantidad <= 0) {
+      setError("La cantidad del repuesto debe ser un número entero mayor a cero.");
       return;
     }
 
@@ -554,8 +554,8 @@ export default function DetalleGuia({
                 <Wrench className="size-4 text-muted-foreground" /> Repuestos usados
               </CardTitle>
               <CardDescription>
-                El stock se descuenta al agregarlo. Puedes cobrar cada repuesto por separado o
-                incluirlo en el cierre de la guía.
+                El stock se descuenta una sola vez al agregar cada repuesto. Puedes cobrarlo aquí
+                por separado o dejarlo para el cierre; los ya cobrados no se vuelven a sumar.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -569,9 +569,19 @@ export default function DetalleGuia({
                     <li key={r.id} className="space-y-2 py-2">
                       <div className="flex items-center gap-3">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium">
-                            {r.cantidad} × {r.productos?.nombre ?? "Repuesto"}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate font-medium">
+                              {r.cantidad} × {r.productos?.nombre ?? "Repuesto"}
+                            </p>
+                            {!r.venta_id && (
+                              <Badge
+                                variant="outline"
+                                className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                              >
+                                Pendiente de cobro
+                              </Badge>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground">
                             <span className="font-mono">{r.productos?.sku ?? "—"}</span> ·{" "}
                             {soles(r.precio_unitario)} c/u
@@ -604,49 +614,59 @@ export default function DetalleGuia({
                 </ul>
               )}
 
-              <form onSubmit={sumarRepuesto} className="flex flex-wrap items-end gap-2">
-                <div className="min-w-48 flex-1 space-y-1.5">
-                  <Label>Repuesto</Label>
-                  <Select
-                    value={nuevoRep.productoId || undefined}
-                    onValueChange={(v) => setNuevoRep({ ...nuevoRep, productoId: v })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Elige del inventario" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {productos.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.sku} · {p.nombre} ({p.stock_actual} {p.unidad})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Agregar otro repuesto</p>
+                  <p className="text-xs text-muted-foreground">
+                    Elige un producto del inventario y añádelo a la guía. Repite para agregar más
+                    repuestos; cada adición descuenta su stock una sola vez.
+                  </p>
                 </div>
-                <div className="w-24 space-y-1.5">
-                  <Label htmlFor="rep-cantidad">Cantidad</Label>
-                  <Input
-                    id="rep-cantidad"
-                    type="number"
-                    min="1"
-                    value={nuevoRep.cantidad}
-                    onChange={(e) => setNuevoRep({ ...nuevoRep, cantidad: e.target.value })}
-                  />
-                </div>
-                <Button type="submit" variant="outline" disabled={ocupado === "repuesto"}>
-                  {ocupado === "repuesto" ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Plus className="size-4" />
-                  )}
-                  Agregar
-                </Button>
-              </form>
-              {productos.length === 0 && (
-                <p className="text-xs text-muted-foreground">
-                  No hay productos en inventario. Créalos en el módulo Inventario.
-                </p>
-              )}
+                <form onSubmit={sumarRepuesto} className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-48 flex-1 space-y-1.5">
+                    <Label htmlFor="rep-producto">Repuesto de inventario</Label>
+                    <Select
+                      value={nuevoRep.productoId || undefined}
+                      onValueChange={(v) => setNuevoRep({ ...nuevoRep, productoId: v })}
+                    >
+                      <SelectTrigger id="rep-producto">
+                        <SelectValue placeholder="Elige del inventario" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {productos.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.sku} · {p.nombre} ({p.stock_actual} {p.unidad})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="w-24 space-y-1.5">
+                    <Label htmlFor="rep-cantidad">Cantidad</Label>
+                    <Input
+                      id="rep-cantidad"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={nuevoRep.cantidad}
+                      onChange={(e) => setNuevoRep({ ...nuevoRep, cantidad: e.target.value })}
+                    />
+                  </div>
+                  <Button type="submit" variant="outline" disabled={ocupado === "repuesto"}>
+                    {ocupado === "repuesto" ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Plus className="size-4" />
+                    )}
+                    Añadir a la guía
+                  </Button>
+                </form>
+                {productos.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    No hay productos en inventario. Créalos en el módulo Inventario.
+                  </p>
+                )}
+              </div>
 
               <Separator />
               <div className="space-y-1.5 text-sm">
@@ -664,9 +684,9 @@ export default function DetalleGuia({
                     <span className="tabular-nums">{soles(totalRepuestosCobrados)}</span>
                   </div>
                 )}
-                {totalRepuestosCobrados > 0.009 && (
+                {repuestos.length > 0 && (
                   <div className="flex justify-between gap-3">
-                    <span className="text-muted-foreground">Repuestos por cobrar</span>
+                    <span className="text-muted-foreground">Por cobrar al cierre</span>
                     <span className="tabular-nums">{soles(totalRepuestosPorCobrar)}</span>
                   </div>
                 )}

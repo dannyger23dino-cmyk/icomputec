@@ -35,7 +35,7 @@ import DetalleProducto from "@/screens/DetalleProducto";
 import ProductoForm from "@/screens/ProductoForm";
 import CompraForm from "@/screens/CompraForm";
 
-type Filtro = "todos" | "bajo" | "sin_rotacion";
+type Filtro = "todos" | "bajo" | "sin_rotacion" | "retirados";
 
 export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
   const ruta = useRuta();
@@ -51,7 +51,7 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
     setCargando(true);
     setError(null);
     try {
-      const [lista, configurados] = await Promise.all([listarProductos(), diasSinRotacion()]);
+      const [lista, configurados] = await Promise.all([listarProductos(true), diasSinRotacion()]);
       setProductos(lista);
       setDias(configurados);
     } catch (falla) {
@@ -65,19 +65,22 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
     if (!sub) void cargar();
   }, [sub, cargar]);
 
+  const activos = useMemo(() => productos.filter((p) => p.activo), [productos]);
+  const retirados = useMemo(() => productos.filter((p) => !p.activo), [productos]);
+
   const bajoMinimo = useMemo(
-    () => productos.filter((p) => p.stock_actual <= p.stock_minimo),
-    [productos],
+    () => activos.filter((p) => p.stock_actual <= p.stock_minimo),
+    [activos],
   );
 
   const sinRotacion = useMemo(
     () =>
-      productos.filter((p) => {
+      activos.filter((p) => {
         if (p.stock_actual <= 0) return false;
         const d = diasDesde(p.ultimo_movimiento_en ?? p.creado_en);
         return d !== null && d >= dias;
       }),
-    [productos, dias],
+    [activos, dias],
   );
 
   const valor = useMemo(
@@ -87,7 +90,13 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
 
   const visibles = useMemo(() => {
     const base =
-      filtro === "bajo" ? bajoMinimo : filtro === "sin_rotacion" ? sinRotacion : productos;
+      filtro === "retirados"
+        ? retirados
+        : filtro === "bajo"
+          ? bajoMinimo
+          : filtro === "sin_rotacion"
+            ? sinRotacion
+            : activos;
     const texto = busqueda.trim().toLowerCase();
     if (!texto) return base;
     return base.filter((p) =>
@@ -95,7 +104,7 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
         String(v).toLowerCase().includes(texto),
       ),
     );
-  }, [productos, bajoMinimo, sinRotacion, filtro, busqueda]);
+  }, [activos, retirados, bajoMinimo, sinRotacion, filtro, busqueda]);
 
   if (sub === "nuevo") {
     return (
@@ -133,7 +142,7 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
   }
 
   const kpis = [
-    { etiqueta: "Productos activos", valor: String(productos.length), detalle: "En el catálogo" },
+    { etiqueta: "Productos activos", valor: String(activos.length), detalle: "En el catálogo" },
     {
       etiqueta: "Bajo mínimo",
       valor: String(bajoMinimo.length),
@@ -216,9 +225,10 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
             </div>
             <div className="flex flex-wrap gap-1.5">
               {[
-                { id: "todos" as Filtro, etiqueta: "Todos", cuenta: productos.length },
+                { id: "todos" as Filtro, etiqueta: "Activos", cuenta: activos.length },
                 { id: "bajo" as Filtro, etiqueta: "Bajo mínimo", cuenta: bajoMinimo.length },
                 { id: "sin_rotacion" as Filtro, etiqueta: "Sin rotación", cuenta: sinRotacion.length },
+                { id: "retirados" as Filtro, etiqueta: "Retirados", cuenta: retirados.length },
               ].map((f) => (
                 <button
                   key={f.id}
@@ -245,15 +255,21 @@ export default function Inventario({ puedeEditar }: { puedeEditar: boolean }) {
                 </div>
                 <div>
                   <p className="font-medium">
-                    {productos.length === 0 ? "El inventario está vacío" : "Sin resultados"}
+                    {filtro === "retirados"
+                      ? "No hay productos retirados"
+                      : activos.length === 0
+                        ? "El inventario está vacío"
+                        : "Sin resultados"}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {productos.length === 0
+                    {filtro === "retirados"
+                      ? "Los productos que retires del catálogo aparecerán aquí y podrás reactivarlos."
+                      : activos.length === 0
                       ? "Registra tu primer producto o carga una compra a proveedor."
                       : "Cambia el filtro o borra la búsqueda."}
                   </p>
                 </div>
-                {productos.length === 0 && puedeEditar && (
+                {activos.length === 0 && filtro !== "retirados" && puedeEditar && (
                   <Button onClick={() => navegar("#/inventario/nuevo")}>
                     <Plus className="size-4" /> Nuevo producto
                   </Button>
