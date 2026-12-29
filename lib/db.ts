@@ -287,14 +287,24 @@ export async function obtenerOrden(id: string): Promise<OrdenDetalle> {
     .select(
       `*, equipos(id, codigo, tipo, marca, modelo, numero_serie, qr_token,
          clientes(id, nombre, telefono, numero_documento, tipo_documento)),
-       orden_origen:ordenes_servicio!ordenes_servicio_orden_origen_id_fkey(numero),
        servicios(nombre), perfiles!ordenes_servicio_tecnico_id_fkey(nombre_completo)`,
     )
     .eq("id", id)
     .single();
 
   if (error) throw new Error(mensajeError(error));
-  return data as unknown as OrdenDetalle;
+
+  const orden = data as unknown as OrdenDetalle;
+  if (!orden.orden_origen_id) return { ...orden, orden_origen: null };
+
+  const { data: origen, error: errorOrigen } = await cliente()
+    .from("ordenes_servicio")
+    .select("numero")
+    .eq("id", orden.orden_origen_id)
+    .maybeSingle();
+
+  if (errorOrigen) throw new Error(mensajeError(errorOrigen));
+  return { ...orden, orden_origen: origen };
 }
 
 export async function listarHistorial(ordenId: string): Promise<PasoHistorial[]> {
