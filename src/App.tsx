@@ -282,7 +282,7 @@ function SinConfigurar() {
   const pasos = [
     "Crear un proyecto en supabase.com (región Sudamérica, zona horaria de Perú).",
     "Abrir el SQL Editor y ejecutar supabase/001_esquema_inicial.sql.",
-    "Ejecutar después supabase/002_datos_iniciales.sql, 003_operaciones.sql, 004_garantias.sql, 005_inventario.sql, 006_ventas.sql, 007_informes.sql, 008_reingresos_y_cobros_repuestos.sql, 009_vincular_repuestos_a_ventas.sql, 010_seguimiento_publico_qr.sql, 011_caja_diaria_detalle.sql, 012_abrir_caja_diaria.sql, 013_seguimiento_qr_privado.sql y 014_permisos_tablas_autenticadas.sql.",
+    "Ejecutar después supabase/002_datos_iniciales.sql, 003_operaciones.sql, 004_garantias.sql, 005_inventario.sql, 006_ventas.sql, 007_informes.sql, 008_reingresos_y_cobros_repuestos.sql, 009_vincular_repuestos_a_ventas.sql, 010_seguimiento_publico_qr.sql, 011_caja_diaria_detalle.sql, 012_abrir_caja_diaria.sql, 013_seguimiento_qr_privado.sql, 014_permisos_tablas_autenticadas.sql y 015_relacion_autorreferente_ordenes.sql.",
     "En Authentication → Users, crear los usuarios del equipo (Danny como administrador, los técnicos y recepción).",
     "Copiar la Project URL y la clave anon, pegarlas en .env.local como VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY, y reiniciar el sistema.",
   ];
