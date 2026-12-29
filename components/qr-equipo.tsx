@@ -3,8 +3,11 @@ import QRCode from "qrcode";
 import { SoloImpresion } from "@/components/solo-impresion";
 
 /** URL pública de seguimiento. Usa el token, nunca el id interno. */
-export const urlEquipo = (token: string) =>
-  `${window.location.origin}/#/seguimiento/${encodeURIComponent(token)}`;
+export const urlEquipo = (token: string) => {
+  const url = new URL(window.location.href);
+  url.hash = `/seguimiento/${encodeURIComponent(token)}`;
+  return url.toString();
+};
 
 export function useQr(texto: string) {
   const [imagen, setImagen] = useState<string | null>(null);
