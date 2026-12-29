@@ -398,10 +398,6 @@ export type SeguimientoPublicoQr = {
   equipo_tipo: string;
   equipo_marca: string | null;
   equipo_modelo: string | null;
-  cliente_nombre: string;
-  cliente_telefono: string | null;
-  cliente_tipo_documento: string;
-  cliente_numero_documento: string;
   guia_numero: string | null;
   servicio_nombre: string | null;
   estado: EstadoOrden | null;
