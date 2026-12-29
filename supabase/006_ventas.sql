@@ -95,7 +95,10 @@ begin
   insert into ventas (numero, tipo, orden_id, cliente_id, subtotal, descuento, total,
                       fecha_vencimiento, estado, usuario_id)
   values (v_numero,
-          case when p_orden_id is null then 'mostrador' else 'orden_servicio' end,
+          case
+            when p_orden_id is null then 'mostrador'::tipo_venta
+            else 'orden_servicio'::tipo_venta
+          end,
           p_orden_id, p_cliente_id, 0, 0, 0,
           p_fecha_vencimiento, 'completada', auth.uid())
   returning id into v_venta_id;
