@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Clock3, Loader2, Phone, ShieldCheck, UserRound, Wrench } from "lucide-react";
+import { AlertCircle, Clock3, Loader2, ShieldCheck, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -88,37 +88,6 @@ export default function SeguimientoPublico({ token }: { token: string }) {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
-                <section className="space-y-3">
-                  <h2 className="flex items-center gap-2 text-sm font-semibold">
-                    <UserRound className="size-4 text-muted-foreground" /> Datos del cliente
-                  </h2>
-                  <div className="grid gap-3 rounded-md border bg-muted/20 p-3 text-sm sm:grid-cols-2">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Nombre</p>
-                      <p className="font-medium">{seguimiento.cliente_nombre}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">
-                        {seguimiento.cliente_tipo_documento}
-                      </p>
-                      <p className="font-medium">{seguimiento.cliente_numero_documento}</p>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <p className="text-xs text-muted-foreground">Teléfono</p>
-                      {seguimiento.cliente_telefono ? (
-                        <a
-                          href={`tel:${seguimiento.cliente_telefono}`}
-                          className="inline-flex items-center gap-1.5 font-medium text-teal-700 hover:underline dark:text-teal-400"
-                        >
-                          <Phone className="size-3.5" /> {seguimiento.cliente_telefono}
-                        </a>
-                      ) : (
-                        <p className="font-medium">No registrado</p>
-                      )}
-                    </div>
-                  </div>
-                </section>
-
                 {seguimiento.estado ? (
                   <section className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -195,8 +164,8 @@ export default function SeguimientoPublico({ token }: { token: string }) {
 
             <p className="flex items-start gap-2 px-1 text-xs leading-relaxed text-muted-foreground">
               <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-              Esta página muestra datos personales y el estado de la reparación a quien tenga el
-              código QR. No incluye comentarios internos ni información de cobros.
+              El código QR permite consultar los datos técnicos y el estado de la reparación. No
+              muestra datos personales, comentarios internos ni información de cobros.
             </p>
           </>
         ) : null}

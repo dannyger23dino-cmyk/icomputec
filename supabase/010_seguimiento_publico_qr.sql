@@ -1,13 +1,11 @@
-create or replace function seguimiento_publico_qr(p_qr_token uuid)
+drop function if exists seguimiento_publico_qr(uuid);
+
+create function seguimiento_publico_qr(p_qr_token uuid)
 returns table (
   equipo_codigo text,
   equipo_tipo text,
   equipo_marca text,
   equipo_modelo text,
-  cliente_nombre text,
-  cliente_telefono text,
-  cliente_tipo_documento text,
-  cliente_numero_documento text,
   guia_numero text,
   servicio_nombre text,
   estado text,
@@ -26,10 +24,6 @@ as $$
     e.tipo::text,
     e.marca,
     e.modelo,
-    c.nombre,
-    c.telefono,
-    c.tipo_documento::text,
-    c.numero_documento,
     ultima.guia_numero,
     ultima.servicio_nombre,
     ultima.estado,
@@ -38,7 +32,6 @@ as $$
     ultima.fecha_entrega,
     coalesce(ultima.historial, '[]'::jsonb)
   from equipos e
-  join clientes c on c.id = e.cliente_id
   left join lateral (
     select
       o.numero as guia_numero,

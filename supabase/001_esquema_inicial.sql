@@ -233,7 +233,7 @@ create index orden_repuestos_orden_idx on orden_repuestos (orden_id);
 create table garantias (
   id           uuid primary key default gen_random_uuid(),
   orden_id     uuid references ordenes_servicio (id) on delete restrict,
-  venta_id     uuid references ventas (id) on delete restrict,
+  venta_id     uuid,
   equipo_id    uuid references equipos (id) on delete restrict,
   unidad_id    uuid references unidades_serializadas (id) on delete restrict,
   fecha_inicio date not null,
@@ -364,6 +364,10 @@ create table ventas (
 create index ventas_fecha_idx   on ventas (fecha);
 create index ventas_cliente_idx on ventas (cliente_id);
 create index ventas_orden_idx   on ventas (orden_id);
+
+alter table garantias
+  add constraint garantias_venta_id_fk
+  foreign key (venta_id) references ventas (id) on delete restrict;
 
 create table venta_items (
   id              uuid primary key default gen_random_uuid(),
