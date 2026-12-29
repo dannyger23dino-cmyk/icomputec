@@ -833,3 +833,6 @@ create policy cierre_det_upd on cierre_caja_detalle for update to authenticated 
 grant execute on function fn_rol()        to authenticated;
 grant execute on function puede_operar()  to authenticated;
 grant execute on function es_admin()      to authenticated;
+
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
